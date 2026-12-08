@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { render, screen, waitFor } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
@@ -194,6 +194,15 @@ describe('Scénarios Avancés : Gestion du Focus & Arrière-Plan Inerte sur les 
   });
 
   describe('Scénario 3 : Dialogue de Confirmation d\'Annulation (ReservationsView)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-30T12:00:00Z'));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('doit afficher un alertdialog accessible et placer le focus sur le bouton d\'action lors de l\'annulation', async () => {
       render(ReservationsView);
 

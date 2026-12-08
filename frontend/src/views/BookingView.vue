@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+  <div class="page">
     <div class="max-w-7xl mx-auto">
       <div class="mb-6 flex items-center justify-between">
         <button
@@ -105,15 +105,15 @@
           />
         </div>
 
-        <div v-else class="bg-cinema-card border border-cinema-border rounded-lg p-6 space-y-6" :class="{ 'opacity-60': cinemaDisabled }" :aria-disabled="cinemaDisabled ? 'true' : undefined">
-          <div class="flex items-center justify-between border-b border-cinema-border pb-4">
-            <div>
+        <div v-else class="bg-cinema-card border border-cinema-border rounded-lg p-4 sm:p-6 space-y-6" :class="{ 'opacity-60': cinemaDisabled }" :aria-disabled="cinemaDisabled ? 'true' : undefined">
+          <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-cinema-border pb-4">
+            <div class="min-w-0">
               <h2 class="font-display text-lg font-bold text-white">Choix des tarifs</h2>
               <p class="text-xs text-cinema-textMuted mt-0.5">
                 Maximum {{ maxSelectable }} place{{ maxSelectable > 1 ? 's' : '' }} disponible{{ maxSelectable > 1 ? 's' : '' }} pour cette commande
               </p>
             </div>
-            <span class="text-xs font-mono text-cinema-textMuted">
+            <span class="text-xs font-mono text-cinema-textMuted whitespace-nowrap">
               {{ totalQuantity }} / {{ maxSelectable }} sélectionnée{{ totalQuantity > 1 ? 's' : '' }}
             </span>
           </div>
@@ -122,15 +122,15 @@
             <div
               v-for="tariff in tariffs"
               :key="tariff.category"
-              class="py-4 flex items-center justify-between gap-4"
+              class="py-4 flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-between gap-2 min-[400px]:gap-4"
             >
               <div class="min-w-0 flex-1">
                 <div class="text-sm font-semibold text-white">{{ tariff.label }}</div>
                 <div class="text-xs text-cinema-textMuted">{{ tariff.description }}</div>
               </div>
 
-              <div class="flex items-center gap-2 sm:gap-4 shrink-0">
-                <span class="text-sm font-mono font-bold text-accent-gold w-16 text-right">
+              <div class="flex items-center justify-between min-[400px]:justify-end gap-2 sm:gap-4 shrink-0">
+                <span class="text-sm font-mono font-bold text-accent-gold min-[400px]:w-16 min-[400px]:text-right">
                   {{ formatEuro(tariff.unitPrice) }}
                 </span>
 

@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-[calc(100vh-14rem)] flex items-center justify-center py-16 px-4 sm:px-6 lg:px-8">
+  <div class="page-center items-center">
     <div class="text-center max-w-md">
       <div class="mb-6">
         <div class="w-28 h-28 mx-auto rounded-full bg-cinema-card border border-cinema-border flex items-center justify-center">
@@ -7,7 +7,7 @@
         </div>
       </div>
 
-      <h1 class="text-3xl font-bold text-white mb-3">
+      <h1 class="font-display text-3xl font-bold text-white mb-3">
         Page non trouvée
       </h1>
       <p class="text-cinema-textMuted mb-8">

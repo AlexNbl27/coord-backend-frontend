@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import ReservationsView from '@/views/ReservationsView.vue';
@@ -36,11 +36,20 @@ vi.mock('@/composables/useReservations', () => ({
 }));
 
 describe('Flux 4 : Gestion & Annulation de Réservations (A11y)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-30T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('les filtres de réservations doivent indiquer leur état actif via aria-pressed ou aria-selected', async () => {
     const { container } = render(ReservationsView);
 
     const filterAll = screen.getByRole('button', { name: /toutes/i });
-    const filterActive = screen.getByRole('button', { name: /actives/i });
+    const filterActive = screen.getByRole('button', { name: /à venir/i });
 
     // L'un des filtres doit être marqué actif de manière accessible
     expect(filterAll.getAttribute('aria-pressed')).toBe('true');

@@ -1,10 +1,10 @@
 <template>
-  <div class="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+  <div class="page">
     <div class="max-w-7xl mx-auto">
-      <div class="mb-8 flex items-center justify-between">
+      <div class="mb-8 flex flex-wrap items-center justify-between gap-3">
         <button
           @click="goBack"
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cinema-card/70 hover:bg-cinema-card border border-cinema-border/50 text-cinema-textMuted hover:text-white transition-all text-sm font-semibold cursor-pointer"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cinema-card/70 hover:bg-cinema-card border border-cinema-border/50 text-cinema-textMuted hover:text-white transition-all text-sm font-semibold cursor-pointer whitespace-nowrap"
         >
           <span>←</span>
           <span>Retour au catalogue</span>
@@ -12,7 +12,7 @@
 
         <router-link
           to="/slots"
-          class="text-xs text-accent-gold hover:underline font-semibold"
+          class="text-xs text-accent-gold hover:underline font-semibold whitespace-nowrap"
         >
           Voir toutes les séances →
         </router-link>
@@ -189,7 +189,7 @@
         </section>
 
         <div class="space-y-6">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <div class="flex items-center gap-2">
                 <h2 class="font-display text-2xl font-bold text-white">Séances programmées</h2>

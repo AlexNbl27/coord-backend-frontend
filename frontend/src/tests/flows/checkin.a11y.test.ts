@@ -42,18 +42,19 @@ describe("Flux contrôle d'entrée (A11y)", () => {
     await expectNoA11yViolations(container);
   });
 
-  it('écran 4 : billet, progression et erreur sans violation', async () => {
+  it('écran 4 : billet, pastilles et verdict sans violation', async () => {
     post.mockResolvedValueOnce({ data: groupBooking() });
     await useCheckinStore().lookup(ENTRY_CODE);
     get.mockResolvedValue({ data: staff('CINEMA_AGENT') });
     const { container } = render(CheckinBookingView);
-    await screen.findByRole('button', { name: 'Demander la validation' });
-    expect(screen.getByRole('progressbar', { name: 'Entrées utilisées' })).toBeTruthy();
+    await screen.findByRole('button', { name: 'Signaler au responsable' });
+    expect(screen.getByRole('img', { name: '1 entrée utilisée sur 4' })).toBeTruthy();
     await expectNoA11yViolations(container);
 
     post.mockRejectedValueOnce(problemError(410, { type: '/errors/cancelled', title: 'Cette réservation a été annulée.' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Demander la validation' }));
-    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', { name: 'Signaler au responsable' }));
+    await screen.findByTestId('checkin-verdict');
+    expect(screen.getByRole('alert').textContent).toContain('Billet annulé');
     await expectNoA11yViolations(container);
   });
 });

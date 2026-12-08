@@ -11,7 +11,7 @@
       @click.self="close"
     >
       <div
-        class="modal-content relative max-w-lg w-full max-h-[90vh] overflow-y-auto !p-6 sm:!p-8 shadow-2xl focus:outline-none"
+        class="modal-content relative max-w-lg w-full max-h-[90dvh] overflow-y-auto !p-6 sm:!p-8 shadow-2xl focus:outline-none"
         tabindex="-1"
       >
         <div class="sr-only" aria-live="polite">

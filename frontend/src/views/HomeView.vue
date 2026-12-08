@@ -106,7 +106,7 @@
         aria-labelledby="home-preview-title"
         @click.self="selectedMovie = null"
       >
-        <div class="bg-cinema-card border border-cinema-border rounded-2xl p-6 sm:p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto relative shadow-2xl focus:outline-none" tabindex="-1">
+        <div class="bg-cinema-card border border-cinema-border rounded-2xl p-6 sm:p-8 max-w-4xl w-full max-h-[90dvh] overflow-y-auto relative shadow-2xl focus:outline-none" tabindex="-1">
           <button
             ref="movieModalCloseBtnRef"
             @click="selectedMovie = null"

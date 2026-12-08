@@ -38,7 +38,7 @@ Contrats : `docs/openapi/checkin.openapi.json` (Prism 4010), `docs/openapi/ticke
 | 4 | Téléphone et motif de consultation au comptoir | `CheckinBooking` fermé, sans email, `ownerId`, montant, téléphone ni motif (contrat + projection back) ; écran 4 (front) |
 | 5 | Recherche sans limite d'essais | 429 + `Retry-After` sur les échecs des 3 routes POST (back, preuve F9 sur le mock) ; décompte (front) |
 | 6 | « Délivrer » offert à tous les rôles | `/me` et bouton conditionnel (front) ; 403 pour l'agent sur un tarif réduit (back) |
-| 7 | Double clic qui compte deux délivrances | `Idempotency-Key` obligatoire (contrat, preuve F5 : sans clé, 400) + mémoire des clés (back) |
+| 7 | Double clic qui compte deux délivrances | `Idempotency-Key` obligatoire (contrat, preuve F5 : sans clé, 400) + mémoire des clés (back) ; même clé renvoyée après une coupure, et double lecture du même QR ignorée pendant 2 s (front) |
 | 8 | Annulation et délivrance simultanées | mise à jour conditionnelle et atomique dans les deux sens (back) |
 | 9 | Prescripteur choisi dans une liste (écran 1) | identité prise dans la session : `reserveSlot` lit d'abord `sessionUser.name` (`backend/src/services/slotService.js:344`), et la route exige une session |
 | 10 | Annulation sans motif encadré, ou sur la réservation d'un autre | motif en liste fermée, corps fermé, 404 si la réservation n'est pas la sienne (contrat `bookings` + back) |
@@ -129,7 +129,24 @@ Exercice fait **hors du dépôt**, dans une copie de `frontend/` (`~/Travail/Yno
 **Sur le vrai dépôt**, avec `.gitleaks.toml` (copié à la racine) : sortie dans `docs/rapports/gitleaks-depot.txt`.
 
 - `frontend/dist`, reconstruit après B8 (polices locales, `feat/checkin-backend` `827efc4`) : **0 fuite** (environ 748 Ko scannés).
-- Historique : 0 fuite pour la règle `mslt_`. Il reste 8 alertes `generic-api-key`, qui sont des faux positifs : ce sont les mots de passe fictifs des tests (`nouveau-mdp-12`, `ancien-mdp-12`, etc.) dans `backend/test/sessionAuth.test.js`.
+- Historique : 0 fuite pour la règle `mslt_`. Les seules alertes `generic-api-key` étaient des faux positifs : les mots de passe fictifs des tests (`nouveau-mdp-12`, `ancien-mdp-12`, etc.) dans `backend/test/sessionAuth.test.js`. `.gitleaks.toml` les écarte par une exception limitée à cette règle et à ce fichier ; un secret placé ailleurs, ou d'une autre forme dans ce fichier, reste détecté. Historique de `develop` après l'exception : **0 fuite**.
+- Le workflow `.github/workflows/checks.yml` relance à chaque push et pull request vers `develop` ou `main` : gitleaks sur l'historique, lint Redocly des 3 contrats, tests et lint du back, tests et build du front.
+
+### 3.5 Écrans du contrôle et du spectateur (F13 à F24)
+
+Captures : `docs/rapports/captures/`.
+
+| Écran | Comportement | Capture |
+|---|---|---|
+| 3, saisie | Code en 3 groupes de 4, envoyé dès le 12e caractère (certaines douchettes n'envoient pas Entrée). « Scanner le QR code » met le champ en attente de la douchette ; pas de caméra, la politique `camera=()` reste stricte. | `ecran3-saisie.png` |
+| 3, billet valide | Plein tarif, portes ouvertes : l'entrée est enregistrée tout de suite, écran vert 1,5 s, puis le champ est prêt pour la personne suivante. Billet de groupe : une personne par scan, pastilles à jour. | `verdict-valide.png`, `verdict-valide-groupe.png` |
+| 3, refus | Croix rouge avec un libellé lu dans le `type` problem+json : code inconnu, billet annulé, séance terminée, déjà utilisé. | `verdict-invalide.png` |
+| 3, trop tôt | Sablier et heure d'ouverture des portes. | `verdict-trop-tot.png` |
+| 3, 429 | Écran bloqué avec décompte du `Retry-After` ; aucun envoi pendant le décompte. | `verdict-bloque.png` |
+| 4, tarif réduit | Avertissement, détail du billet sans identifiant. Le responsable valide ; l'agent est invité à appeler un responsable et peut le signaler (202, trace d'audit). | `ecran4-agent.png`, `ecran4-responsable.png` |
+| 5, mes réservations | Filtres Toutes, À venir, Entrées, Passées, Annulées ; badge de statut et pastilles d'entrées ; « Annuler » remplacé par la raison après une entrée ou une fois la séance passée. | `ecran5-reservations.png` |
+
+Une réponse 401 renvoie vers la connexion en gardant la page demandée (`frontend/src/services/apiClient.ts`, test `sessionRedirect.test.ts`).
 
 ## 4. Limites connues
 
