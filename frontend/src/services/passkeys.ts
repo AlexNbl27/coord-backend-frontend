@@ -94,7 +94,7 @@ export async function deletePasskey(id: string): Promise<void> {
   await apiClient.delete(`${BASE}/${encodeURIComponent(id)}`, REQUEST_OPTIONS);
 }
 
-// Le back exige une connexion récente pour ajouter une passkey (un cookie de session volé ne suffit pas).
+// Adding a passkey needs a recent login on the back end.
 export function isReauthRequired(err: unknown): boolean {
   const response = (err as { response?: { status?: number; data?: { code?: string } } })?.response;
   return response?.status === 403 && response.data?.code === 'REAUTH_REQUIRED';

@@ -293,9 +293,9 @@ export async function renderTicketPdf(view, options = {}) {
         const qrSize = 78;
         const qrX = left + contentWidth - qrSize - 6;
         const qrY = stubY + 12;
-        drawQrCode(doc, qrX, qrY, qrSize, view.bookingId || view.reference);
+        drawQrCode(doc, qrX, qrY, qrSize, view.entryCode || view.reference);
         doc.font('DejaVu-Bold').fontSize(8).fillColor('#0F172A').text(
-          view.reference,
+          view.entryCodeLabel || view.reference,
           qrX - 4,
           qrY + qrSize + 8,
           { width: qrSize + 8, align: 'center' }

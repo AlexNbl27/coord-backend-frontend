@@ -38,7 +38,7 @@ export function createMongoPasskeyStores({ users = User, passkeys = Passkey, cha
         await challenges.create({ _id: id, type, challenge, userId });
         return id;
       },
-      // L'index TTL de Mongo ne purge qu'environ toutes les 60 s : l'expiration est donc aussi vérifiée ici.
+      // The Mongo TTL monitor only runs about every 60 s, so expiry is checked here too.
       consume: (id, type) => lean(challenges.findOneAndDelete({
         _id: id,
         type,

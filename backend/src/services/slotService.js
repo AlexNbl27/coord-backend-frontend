@@ -10,6 +10,8 @@ import { buildSeatLayout, isValidSeatSelection, pickBestSeats } from '../utils/s
 import { sendProblem } from './sessionService.js';
 import { SSE_BROADCAST_TYPE, isValidSseBroadcast } from './sseMessages.js';
 import { emitReservationEvent } from '../events/reservationEvents.js';
+import { deriveEntryCode, hashEntryCode } from './entryCodeService.js';
+import { isExpired } from './entryWindow.js';
 
 const tracer = trace.getTracer('cineslot-api');
 const SMS_GATEWAY_URL = process.env.SMS_GATEWAY_URL || '';
@@ -448,6 +450,7 @@ export async function reserveSlot(slotId, customerId, visitorId, isMeasured, ses
 
       const seat = formatSeatLabel(seats);
       const address = await resolveAddress(tenant?.slug);
+      const entryCode = deriveEntryCode(bookingId, 0);
       try {
         await BookingModel.create({
           _id: bookingId,
@@ -465,7 +468,10 @@ export async function reserveSlot(slotId, customerId, visitorId, isMeasured, ses
           totalQuantity,
           totalAmount,
           status: 'CONFIRMED',
-          bookedAt
+          bookedAt,
+          entryCodeHash: hashEntryCode(entryCode),
+          entryCodeVersion: 0,
+          entriesUsed: 0
         });
       } catch (err) {
         if (err?.code !== 11000) throw err;
@@ -494,6 +500,8 @@ export async function reserveSlot(slotId, customerId, visitorId, isMeasured, ses
         tickets: lines,
         totalQuantity,
         totalAmount,
+        entryCode,
+        entries: { total: totalQuantity, used: 0 },
         availableSeats: winner.availableSeats,
         capacity: winner.capacity
       };
@@ -514,10 +522,14 @@ export async function cancelSlot(slotId, sessionUser, tenant) {
     : { slotId: safeSlotId, status: 'CONFIRMED' };
 
   const activeBooking = await Booking.findOneAndUpdate(
-    bookingFilter,
+    { ...bookingFilter, entriesUsed: { $in: [0, null] } },
     { $set: { status: 'CANCELLED', cancelledAt: new Date() } }
   ).lean();
   if (!activeBooking) {
+    const enteredBooking = await Booking.findOne({ ...bookingFilter, entriesUsed: { $gt: 0 } }).lean();
+    if (enteredBooking) {
+      throw httpError(409, 'already-used', ALREADY_USED_MESSAGE);
+    }
     const anyBooking = await Booking.findOne({ slotId: safeSlotId, status: 'CONFIRMED' }).lean();
     if (anyBooking && sessionUser && anyBooking.ownerId !== sessionUser.id) {
       const error = new Error('Vous ne pouvez pas annuler la réservation d\'un autre spectateur');
@@ -544,6 +556,53 @@ export async function cancelSlot(slotId, sessionUser, tenant) {
   });
 
   return toSlotView(updated);
+}
+
+export const CANCELLATION_REASONS = ['CHANGE_OF_PLANS', 'WRONG_SHOWTIME', 'WRONG_SEATS', 'DUPLICATE', 'OTHER'];
+const ALREADY_USED_MESSAGE = 'Toutes les entrées de ce billet ont déjà été utilisées.';
+
+function httpError(status, code, message) {
+  return Object.assign(new Error(message), { status, code });
+}
+
+export async function cancelBooking(bookingId, sessionUser, tenant, { reason, comment = null, now = new Date() } = {}) {
+  const { Slot, Booking } = tenantModels(tenant);
+  const id = String(bookingId);
+  const owned = { _id: id, ownerId: sessionUser.id };
+  const refusal = (current) => {
+    if (!current) return httpError(404, 'not-found', 'Réservation introuvable.');
+    if (current.status === 'CANCELLED') return httpError(409, 'already-cancelled', 'Cette réservation est déjà annulée.');
+    if ((current.entriesUsed || 0) > 0) return httpError(409, 'already-used', ALREADY_USED_MESSAGE);
+    if (isExpired(current, now)) return httpError(410, 'expired', 'La séance est passée : cette réservation ne peut plus être annulée.');
+    return null;
+  };
+
+  const early = refusal(await Booking.findOne(owned).lean());
+  if (early) throw early;
+
+  const changes = { status: 'CANCELLED', cancelledAt: now, cancellationReason: reason };
+  if (comment) changes.cancellationComment = comment;
+  const booking = await Booking.findOneAndUpdate(
+    { ...owned, status: 'CONFIRMED', entriesUsed: { $in: [0, null] } },
+    { $set: changes }
+  ).lean();
+  if (!booking) {
+    throw refusal(await Booking.findOne(owned).lean()) ?? httpError(409, 'already-used', ALREADY_USED_MESSAGE);
+  }
+
+  const restoreQty = booking.totalQuantity || 1;
+  const updated = await releaseSeats(booking.slotId, restoreQty, { Slot, Booking }, tenant?.slug, booking.seats ?? []);
+  await emitReservationEvent({
+    action: 'CANCELLED',
+    cinemaSlug: tenant?.slug ?? null,
+    slotId: String(booking.slotId),
+    movieId: booking.movieId ?? updated?.movieId,
+    bookingId: booking._id,
+    userId: booking.ownerId,
+    quantity: restoreQty
+  });
+
+  return { bookingId: id, status: 'CANCELLED', cancelledAt: now.toISOString() };
 }
 
 async function releaseSeats(slotId, restoreQty, models, tenantSlug, seats = []) {

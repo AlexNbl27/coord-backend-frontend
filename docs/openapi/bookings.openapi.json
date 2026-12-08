@@ -1,0 +1,590 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CinéSlot · Mes réservations",
+    "version": "1.0.0",
+    "description": "Ce que voit et peut faire le spectateur sur ses réservations (équivalent de l'écran médecin MediSlot) : la liste avec le code d'entrée et le nombre d'entrées, et l'annulation avec un motif en liste fermée. Contrat du back réel, avec le cookie de session.",
+    "license": {
+      "name": "Usage pédagogique",
+      "identifier": "CC-BY-4.0"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://cineslot.localhost:3001",
+      "description": "Portail principal"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "bookings",
+      "description": "Réservations du spectateur connecté"
+    }
+  ],
+  "paths": {
+    "/api/my-bookings": {
+      "get": {
+        "operationId": "listMyBookings",
+        "summary": "Lister mes réservations, tous cinémas confondus",
+        "tags": [
+          "bookings"
+        ],
+        "responses": {
+          "200": {
+            "description": "Réservations du spectateur, les plus récentes en premier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyBookingList"
+                },
+                "examples": {
+                  "mixed": {
+                    "$ref": "#/components/examples/myBookings"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session absente ou expirée (réponse du garde de session du projet, type about:blank)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "session": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unauthorized",
+                      "status": 401,
+                      "detail": "Votre session a expiré. Reconnectez-vous."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bookings/{id}/cancellation": {
+      "servers": [
+        {
+          "url": "http://{cinema}.cineslot.localhost:3001",
+          "description": "Hôte du cinéma de la réservation",
+          "variables": {
+            "cinema": {
+              "default": "cine-bellecour",
+              "description": "Slug du cinéma"
+            }
+          }
+        }
+      ],
+      "post": {
+        "operationId": "cancelBooking",
+        "summary": "Annuler ma réservation avec un motif",
+        "description": "Impossible après une entrée (409) ou plus de 30 min après le début de la séance (410). Les places sont libérées. Le motif et le commentaire ne sont jamais renvoyés, ni au spectateur ni au contrôle. Une réservation d'un autre spectateur répond 404.",
+        "tags": [
+          "bookings"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BookingId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancellationRequest"
+              },
+              "examples": {
+                "simple": {
+                  "value": {
+                    "reason": "CHANGE_OF_PLANS"
+                  }
+                },
+                "withComment": {
+                  "value": {
+                    "reason": "OTHER",
+                    "comment": "Train annulé"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Réservation annulée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationResult"
+                },
+                "examples": {
+                  "cancelled": {
+                    "value": {
+                      "bookingId": "6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40",
+                      "status": "CANCELLED",
+                      "cancelledAt": "2026-12-08T17:42:10.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Motif hors liste, champ inconnu ou commentaire trop long",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalid": {
+                    "value": {
+                      "type": "/errors/invalid",
+                      "title": "Demande invalide",
+                      "status": 400,
+                      "detail": "Choisissez un motif dans la liste (commentaire de 500 caractères au plus)."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session absente ou expirée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "session": {
+                    "value": {
+                      "type": "/errors/session",
+                      "title": "Reconnectez-vous",
+                      "status": 401,
+                      "detail": "Votre session a expiré. Reconnectez-vous."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Réservation inconnue ou d'un autre spectateur",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "notFound": {
+                    "value": {
+                      "type": "/errors/not-found",
+                      "title": "Réservation introuvable.",
+                      "status": 404
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Une entrée a déjà été enregistrée, ou la réservation est déjà annulée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "alreadyUsed": {
+                    "value": {
+                      "type": "/errors/already-used",
+                      "title": "Cette réservation ne peut plus être annulée : une entrée a déjà été enregistrée.",
+                      "status": 409
+                    }
+                  },
+                  "alreadyCancelled": {
+                    "value": {
+                      "type": "/errors/already-cancelled",
+                      "title": "Cette réservation est déjà annulée.",
+                      "status": 409
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Séance commencée depuis plus de 30 min",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "expired": {
+                    "value": {
+                      "type": "/errors/expired",
+                      "title": "La séance est passée : cette réservation ne peut plus être annulée.",
+                      "status": 410
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "cineslot_session",
+        "description": "Cookie de session CinéSlot (HttpOnly)"
+      }
+    },
+    "parameters": {
+      "BookingId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identifiant de la réservation (UUID, jamais séquentiel)",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40"
+      }
+    },
+    "schemas": {
+      "EntryCode": {
+        "type": "string",
+        "description": "Code d'entrée de 12 caractères (32 symboles, sans I, O, 0 ni 1), envoyé sans espace. Affiché « K7QM 3XWP 9TDA ».",
+        "pattern": "^[A-HJ-NP-Z2-9]{12}$",
+        "minLength": 12,
+        "maxLength": 12,
+        "examples": [
+          "K7QM3XWP9TDA"
+        ]
+      },
+      "MyBooking": {
+        "type": "object",
+        "description": "Réservation vue par son propriétaire. Ni nom de l'agent, ni heure de chaque entrée, ni motif d'annulation.",
+        "required": [
+          "bookingId",
+          "slotId",
+          "cinemaSlug",
+          "cinemaName",
+          "movieTitle",
+          "hall",
+          "startsAt",
+          "seat",
+          "tickets",
+          "totalQuantity",
+          "totalAmount",
+          "status",
+          "bookedAt",
+          "cancelledAt",
+          "entryCode",
+          "entries"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "description": "UUID pour les réservations récentes"
+          },
+          "slotId": {
+            "type": "string"
+          },
+          "cinemaSlug": {
+            "type": "string"
+          },
+          "cinemaName": {
+            "type": "string"
+          },
+          "movieTitle": {
+            "type": "string"
+          },
+          "hall": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seat": {
+            "type": "string",
+            "description": "Libellé des places, ex. « Rangée F · Fauteuils 7, 8 »"
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "category",
+                "label",
+                "unitPrice",
+                "quantity"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "ADULT",
+                    "YOUTH",
+                    "SENIOR",
+                    "CHILD"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "unitPrice": {
+                  "type": "number"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "totalQuantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "CANCELLED"
+            ],
+            "description": "Les filtres « Entrées » et « Expirées » sont calculés côté front (entries, startsAt)."
+          },
+          "bookedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "entryCode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Présent seulement si la réservation est active (null si annulée ou ancien billet sans code)."
+          },
+          "entries": {
+            "type": "object",
+            "required": [
+              "total",
+              "used"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "used": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "MyBookingList": {
+        "type": "object",
+        "required": [
+          "bookings"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "bookings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyBooking"
+            }
+          }
+        }
+      },
+      "CancellationRequest": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "CHANGE_OF_PLANS",
+              "WRONG_SHOWTIME",
+              "WRONG_SEATS",
+              "DUPLICATE",
+              "OTHER"
+            ],
+            "description": "Motif en liste fermée"
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Commentaire libre facultatif"
+          }
+        }
+      },
+      "CancellationResult": {
+        "type": "object",
+        "required": [
+          "bookingId",
+          "status",
+          "cancelledAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "const": "CANCELLED"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "RFC 9457. D'autres champs sont tolérés (le back ajoute message). Le client choisit son comportement selon type, jamais selon le texte.",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "examples": {
+      "myBookings": {
+        "summary": "Une réservation de groupe active (1 entrée sur 4), une annulée",
+        "value": {
+          "bookings": [
+            {
+              "bookingId": "0b7e4d21-8c3a-4f6e-a1d5-7e9c2b4f6a18",
+              "slotId": "6750a1c2e4b0a1b2c3d4e5f6",
+              "cinemaSlug": "cine-bellecour",
+              "cinemaName": "Ciné Bellecour",
+              "movieTitle": "Interstellar",
+              "hall": "Salle 1 - IMAX Laser",
+              "address": "12 place Bellecour, 69002 Lyon",
+              "startsAt": "2026-12-08T19:30:00.000Z",
+              "seat": "Rangée F · Fauteuils 7, 8, 9, 10",
+              "tickets": [
+                {
+                  "category": "ADULT",
+                  "label": "Adulte",
+                  "unitPrice": 11.5,
+                  "quantity": 2
+                },
+                {
+                  "category": "YOUTH",
+                  "label": "Jeune (-26 ans)",
+                  "unitPrice": 8,
+                  "quantity": 2
+                }
+              ],
+              "totalQuantity": 4,
+              "totalAmount": 39,
+              "status": "ACTIVE",
+              "bookedAt": "2026-12-07T10:12:00.000Z",
+              "cancelledAt": null,
+              "entryCode": "K7QM3XWP9TDA",
+              "entries": {
+                "total": 4,
+                "used": 1
+              }
+            },
+            {
+              "bookingId": "6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40",
+              "slotId": "6750a1c2e4b0a1b2c3d4e5f7",
+              "cinemaSlug": "cine-bellecour",
+              "cinemaName": "Ciné Bellecour",
+              "movieTitle": "Dune : Deuxième Partie",
+              "hall": "Salle 3",
+              "address": "12 place Bellecour, 69002 Lyon",
+              "startsAt": "2026-12-10T19:00:00.000Z",
+              "seat": "Rangée E · Fauteuil 12",
+              "tickets": [
+                {
+                  "category": "ADULT",
+                  "label": "Adulte",
+                  "unitPrice": 11.5,
+                  "quantity": 1
+                }
+              ],
+              "totalQuantity": 1,
+              "totalAmount": 11.5,
+              "status": "CANCELLED",
+              "bookedAt": "2026-12-05T08:30:00.000Z",
+              "cancelledAt": "2026-12-06T09:00:00.000Z",
+              "entryCode": null,
+              "entries": {
+                "total": 1,
+                "used": 0
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

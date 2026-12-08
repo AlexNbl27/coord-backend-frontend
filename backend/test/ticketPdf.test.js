@@ -45,8 +45,8 @@ async function extractPdfText(pdfDoc) {
 }
 
 test('ticketPdfRenderer: generates example PDF, extracts text, accents, A4 page, and structure', async () => {
-  const view = createTicketView(SAMPLE_BOOKING);
-  assert.equal(view.bookingId, SAMPLE_BOOKING._id, 'QR code payload is the full booking id');
+  const view = createTicketView(SAMPLE_BOOKING, { entryCode: 'K7QM3XWP9TDA' });
+  assert.equal(view.entryCode, 'K7QM3XWP9TDA', 'QR code payload is the entry code, not the booking id');
   const pdfBuffer = await renderTicketPdf(view);
 
   fs.mkdirSync(TARGET_DIR, { recursive: true });
@@ -61,6 +61,7 @@ test('ticketPdfRenderer: generates example PDF, extracts text, accents, A4 page,
 
   assert.ok(text.includes('Hélène Durand'), `Expected "Hélène Durand" in PDF text, got: ${text}`);
   assert.ok(text.includes('Rangée E · Fauteuil 12'));
+  assert.ok(text.includes('K7QM 3XWP 9TDA'), 'entry code printed under the QR code');
 
   assert.equal(pdfDoc.numPages, 1);
   const firstPage = await pdfDoc.getPage(1);

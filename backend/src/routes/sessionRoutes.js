@@ -190,7 +190,7 @@ export function createSessionRouter(deps = {}) {
       if (!pendingUser) {
         return problem(res, 400, 'Bad Request', 'Lien invalide ou expiré.');
       }
-      // Avant de consommer le lien : si la suppression échoue, le lien reste utilisable pour réessayer.
+      // Before consuming the link: if the delete fails, the link can still be used to retry.
       await passkeys.deleteMany({ userId: String(pendingUser._id) });
       const user = await users.findOneAndUpdate(
         tokenFilter,

@@ -1,8 +1,35 @@
 import { Router } from 'express';
 import { Cinema } from '../models/Cinema.js';
 import { requireSession, sendProblem } from '../services/sessionService.js';
+import { entryCodeOf } from '../services/entryCodeService.js';
+import { CANCELLATION_REASONS, cancelBooking } from '../services/slotService.js';
 import { buildTicket } from '../services/ticketService.js';
 import { getTenantModels, isValidSlug, useTenantDb } from '../tenancy/index.js';
+import { createProblemSender } from '../utils/problem.js';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COMMENT_MAX = 500;
+
+const CANCELLATION_PROBLEMS = {
+  invalid: [400, 'Demande invalide'],
+  session: [401, 'Reconnectez-vous'],
+  'not-found': [404, 'Réservation introuvable.'],
+  'already-used': [409, 'Cette réservation ne peut plus être annulée : une entrée a déjà été enregistrée.'],
+  'already-cancelled': [409, 'Cette réservation est déjà annulée.'],
+  expired: [410, 'La séance est passée : cette réservation ne peut plus être annulée.']
+};
+
+const cancellationProblem = createProblemSender(CANCELLATION_PROBLEMS);
+
+function readCancellation(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  if (Object.keys(body).some((key) => key !== 'reason' && key !== 'comment')) return null;
+  if (!CANCELLATION_REASONS.includes(body.reason)) return null;
+  if (body.comment === undefined || body.comment === null) return { reason: body.reason, comment: null };
+  if (typeof body.comment !== 'string' || body.comment.length > COMMENT_MAX) return null;
+  const comment = body.comment.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
+  return { reason: body.reason, comment: comment || null };
+}
 
 const STATUS_TITLES = {
   401: 'Unauthorized',
@@ -17,6 +44,7 @@ const STATUS_TITLES = {
 export function createTicketRouter(deps = {}) {
   const router = Router();
   const build = deps.buildTicket || buildTicket;
+  const cancel = deps.cancelBooking || cancelBooking;
 
   router.get('/mine', requireSession, async (req, res, next) => {
     try {
@@ -65,6 +93,26 @@ export function createTicketRouter(deps = {}) {
     }
   });
 
+  router.post('/:id/cancellation', async (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!req.sessionUser) {
+      return cancellationProblem(res, 'session', { detail: 'Votre session a expiré. Reconnectez-vous.' });
+    }
+    const input = readCancellation(req.body);
+    if (!UUID_RE.test(req.params.id) || !input) {
+      return cancellationProblem(res, 'invalid', { detail: 'Choisissez un motif dans la liste (commentaire de 500 caractères au plus).' });
+    }
+    try {
+      const result = await cancel(req.params.id.toLowerCase(), req.sessionUser, req.tenant, input);
+      return res.json(result);
+    } catch (err) {
+      if (err?.code && CANCELLATION_PROBLEMS[err.code]) {
+        return cancellationProblem(res, err.code);
+      }
+      return next(err);
+    }
+  });
+
   return router;
 }
 
@@ -104,6 +152,8 @@ export function createMyBookingsRouter(deps = {}) {
             totalQuantity: b.totalQuantity,
             totalAmount: b.totalAmount,
             status: b.status === 'CONFIRMED' ? 'ACTIVE' : 'CANCELLED',
+            entryCode: entryCodeOf(b),
+            entries: { total: b.totalQuantity || 1, used: b.entriesUsed || 0 },
             bookedAt: b.bookedAt,
             cancelledAt: b.cancelledAt
           });

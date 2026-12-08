@@ -96,7 +96,7 @@ test('requireRole returns 401 without session, 403 for wrong role, calls next fo
   assert.equal(called, true);
 });
 
-test('requireTenantAccess checks SUPER_ADMIN and CINEMA_ADMIN cinemaSlugs', () => {
+test('requireTenantAccess checks SUPER_ADMIN, CINEMA_ADMIN and CINEMA_AGENT cinemaSlugs', () => {
   const res401 = makeMockRes();
   let called = false;
   requireTenantAccess({ sessionUser: null, tenant: { slug: 'lyon' } }, res401, () => { called = true; });
@@ -118,6 +118,24 @@ test('requireTenantAccess checks SUPER_ADMIN and CINEMA_ADMIN cinemaSlugs', () =
     () => { called = true; }
   );
   assert.equal(called, true);
+
+  called = false;
+  requireTenantAccess(
+    { sessionUser: { id: 'ag', role: 'CINEMA_AGENT', cinemaSlugs: ['lyon'] }, tenant: { slug: 'lyon' } },
+    makeMockRes(),
+    () => { called = true; }
+  );
+  assert.equal(called, true);
+
+  const resAgentWrongTenant = makeMockRes();
+  called = false;
+  requireTenantAccess(
+    { sessionUser: { id: 'ag', role: 'CINEMA_AGENT', cinemaSlugs: ['lyon'] }, tenant: { slug: 'paris' } },
+    resAgentWrongTenant,
+    () => { called = true; }
+  );
+  assert.equal(called, false);
+  assert.equal(resAgentWrongTenant.statusCode, 403);
 
   const resWrongTenant = makeMockRes();
   called = false;
