@@ -10,6 +10,7 @@ import { ReservationLog } from '../src/models/ReservationLog.js';
 
 const ID = '6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40';
 const OWNER = { id: 'u-1', name: 'Camille Leroy' };
+const BEFORE_SHOW = new Date('2026-12-08T12:00:00.000Z');
 const query = (value) => ({ lean: async () => value });
 
 function booking(overrides = {}) {
@@ -68,7 +69,7 @@ function tenantWith(t, doc) {
 test('cancelBooking stores the reason and releases the seats', async (t) => {
   const doc = booking();
   const { releases, tenant } = tenantWith(t, doc);
-  const result = await cancelBooking(ID, OWNER, tenant, { reason: 'WRONG_SEATS', comment: 'Mauvaise rangée' });
+  const result = await cancelBooking(ID, OWNER, tenant, { now: BEFORE_SHOW, reason: 'WRONG_SEATS', comment: 'Mauvaise rangée' });
   assert.equal(result.status, 'CANCELLED');
   assert.equal(doc.status, 'CANCELLED');
   assert.equal(doc.cancellationReason, 'WRONG_SEATS');
@@ -78,16 +79,16 @@ test('cancelBooking stores the reason and releases the seats', async (t) => {
 
 test('cancelBooking refuses a booking with an entry, another spectator and a second cancellation', async (t) => {
   const entered = tenantWith(t, booking({ entriesUsed: 1 }));
-  await assert.rejects(cancelBooking(ID, OWNER, entered.tenant, { reason: 'OTHER' }), { status: 409, code: 'already-used' });
+  await assert.rejects(cancelBooking(ID, OWNER, entered.tenant, { now: BEFORE_SHOW, reason: 'OTHER' }), { status: 409, code: 'already-used' });
   assert.equal(entered.Booking.doc.status, 'CONFIRMED');
   assert.deepEqual(entered.releases, []);
 
   const other = tenantWith(t, booking());
-  await assert.rejects(cancelBooking(ID, { id: 'u-2' }, other.tenant, { reason: 'OTHER' }), { status: 404, code: 'not-found' });
+  await assert.rejects(cancelBooking(ID, { id: 'u-2' }, other.tenant, { now: BEFORE_SHOW, reason: 'OTHER' }), { status: 404, code: 'not-found' });
 
   const twice = tenantWith(t, booking());
-  await cancelBooking(ID, OWNER, twice.tenant, { reason: 'DUPLICATE' });
-  await assert.rejects(cancelBooking(ID, OWNER, twice.tenant, { reason: 'DUPLICATE' }), { status: 409, code: 'already-cancelled' });
+  await cancelBooking(ID, OWNER, twice.tenant, { now: BEFORE_SHOW, reason: 'DUPLICATE' });
+  await assert.rejects(cancelBooking(ID, OWNER, twice.tenant, { now: BEFORE_SHOW, reason: 'DUPLICATE' }), { status: 409, code: 'already-cancelled' });
   assert.equal(twice.releases.length, 1);
 });
 
@@ -156,6 +157,18 @@ test('POST /cancellation maps service errors to problem types and needs a sessio
   const anonymous = await call(cancellationApp(async () => null, null), 'POST', path, { reason: 'OTHER' });
   assert.equal(anonymous.status, 401);
   assert.equal(anonymous.body.type, '/errors/session');
+});
+
+test('cancelBooking refuses a showtime that ended more than 30 minutes ago', async (t) => {
+  const { Booking, releases, tenant } = tenantWith(t, booking());
+  const late = new Date('2026-12-08T20:01:00.000Z');
+  await assert.rejects(cancelBooking(ID, OWNER, tenant, { now: late, reason: 'OTHER' }), { status: 410, code: 'expired' });
+  assert.equal(Booking.doc.status, 'CONFIRMED');
+  assert.deepEqual(releases, []);
+
+  const res = await call(cancellationApp(async () => { throw Object.assign(new Error('expired'), { status: 410, code: 'expired' }); }), 'POST', `/api/bookings/${ID}/cancellation`, { reason: 'OTHER' });
+  assert.equal(res.status, 410);
+  assert.equal(res.body.type, '/errors/expired');
 });
 
 test('GET /my-bookings exposes the entry code of active bookings and the entry counters only', async () => {

@@ -5,6 +5,7 @@ import { entryCodeOf } from '../services/entryCodeService.js';
 import { CANCELLATION_REASONS, cancelBooking } from '../services/slotService.js';
 import { buildTicket } from '../services/ticketService.js';
 import { getTenantModels, isValidSlug, useTenantDb } from '../tenancy/index.js';
+import { createProblemSender } from '../utils/problem.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COMMENT_MAX = 500;
@@ -14,16 +15,11 @@ const CANCELLATION_PROBLEMS = {
   session: [401, 'Reconnectez-vous'],
   'not-found': [404, 'Réservation introuvable.'],
   'already-used': [409, 'Cette réservation ne peut plus être annulée : une entrée a déjà été enregistrée.'],
-  'already-cancelled': [409, 'Cette réservation est déjà annulée.']
+  'already-cancelled': [409, 'Cette réservation est déjà annulée.'],
+  expired: [410, 'La séance est passée : cette réservation ne peut plus être annulée.']
 };
 
-function cancellationProblem(res, kind, detail) {
-  const [status, title] = CANCELLATION_PROBLEMS[kind];
-  const body = { type: `/errors/${kind}`, title, status };
-  if (detail) body.detail = detail;
-  body.message = detail ?? title;
-  return res.status(status).type('application/problem+json').json(body);
-}
+const cancellationProblem = createProblemSender(CANCELLATION_PROBLEMS);
 
 function readCancellation(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
@@ -34,7 +30,6 @@ function readCancellation(body) {
   const comment = body.comment.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
   return { reason: body.reason, comment: comment || null };
 }
-
 
 const STATUS_TITLES = {
   401: 'Unauthorized',
@@ -101,11 +96,11 @@ export function createTicketRouter(deps = {}) {
   router.post('/:id/cancellation', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!req.sessionUser) {
-      return cancellationProblem(res, 'session', 'Votre session a expiré. Reconnectez-vous.');
+      return cancellationProblem(res, 'session', { detail: 'Votre session a expiré. Reconnectez-vous.' });
     }
     const input = readCancellation(req.body);
     if (!UUID_RE.test(req.params.id) || !input) {
-      return cancellationProblem(res, 'invalid', 'Choisissez un motif dans la liste (commentaire de 500 caractères au plus).');
+      return cancellationProblem(res, 'invalid', { detail: 'Choisissez un motif dans la liste (commentaire de 500 caractères au plus).' });
     }
     try {
       const result = await cancel(req.params.id.toLowerCase(), req.sessionUser, req.tenant, input);

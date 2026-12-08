@@ -89,7 +89,7 @@
       "post": {
         "operationId": "cancelBooking",
         "summary": "Annuler ma réservation avec un motif",
-        "description": "Impossible après une entrée (409). Les places sont libérées. Le motif et le commentaire ne sont jamais renvoyés, ni au spectateur ni au contrôle. Une réservation d'un autre spectateur répond 404.",
+        "description": "Impossible après une entrée (409) ou plus de 30 min après le début de la séance (410). Les places sont libérées. Le motif et le commentaire ne sont jamais renvoyés, ni au spectateur ni au contrôle. Une réservation d'un autre spectateur répond 404.",
         "tags": [
           "bookings"
         ],
@@ -220,6 +220,25 @@
                       "type": "/errors/already-cancelled",
                       "title": "Cette réservation est déjà annulée.",
                       "status": 409
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Séance commencée depuis plus de 30 min",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "expired": {
+                    "value": {
+                      "type": "/errors/expired",
+                      "title": "La séance est passée : cette réservation ne peut plus être annulée.",
+                      "status": 410
                     }
                   }
                 }

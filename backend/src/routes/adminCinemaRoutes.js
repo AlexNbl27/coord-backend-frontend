@@ -243,7 +243,7 @@ export function createAdminCinemaRouter(deps = {}) {
 
       for (const booking of futureBookings) {
         const cancelled = await Booking.findOneAndUpdate(
-          { _id: booking._id, status: 'CONFIRMED' },
+          { _id: booking._id, status: 'CONFIRMED', entriesUsed: { $in: [0, null] } },
           { $set: { status: 'CANCELLED', cancelledAt: now } }
         );
         if (!cancelled) {

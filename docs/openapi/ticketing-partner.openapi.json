@@ -3,7 +3,7 @@
   "info": {
     "title": "CinéSlot · API partenaire de contrôle",
     "version": "1.0.0",
-    "description": "Accès d'un tiers (borne ou prestataire de contrôle) au contrôle d'entrée, par OAuth 2.0 client credentials. Un client par cinéma : le jeton porte le cinéma, aucun slug n'est passé dans l'URL. Contrat seulement : non implémenté par le back. Comme pour le contrôle, aucune route de liste. Les billets à tarif réduit doivent passer par l'accueil (403).",
+    "description": "Accès d'un tiers (borne ou prestataire de contrôle) au contrôle d'entrée, par OAuth 2.0 client credentials. Un client par cinéma : le jeton porte le cinéma, aucun slug n'est passé dans l'URL. Contrat cible seulement, non implémenté par le back : le personnel du cinéma utilise les routes /api/checkin avec le cookie de session (voir checkin.openapi.json). Comme pour le contrôle, aucune route de liste. Les billets à tarif réduit doivent passer par l'accueil (403).",
     "license": {
       "name": "Usage pédagogique",
       "identifier": "CC-BY-4.0"
@@ -392,7 +392,7 @@
                   "null"
                 ],
                 "format": "date-time",
-                "description": "startsAt − 30 min (null si la séance n'a pas de date lisible)"
+                "description": "startsAt - 30 min (null si la séance n'a pas de date lisible)"
               }
             }
           },

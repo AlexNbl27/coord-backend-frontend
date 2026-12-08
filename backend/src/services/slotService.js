@@ -11,6 +11,7 @@ import { sendProblem } from './sessionService.js';
 import { SSE_BROADCAST_TYPE, isValidSseBroadcast } from './sseMessages.js';
 import { emitReservationEvent } from '../events/reservationEvents.js';
 import { deriveEntryCode, hashEntryCode } from './entryCodeService.js';
+import { isExpired } from './entryWindow.js';
 
 const tracer = trace.getTracer('cineslot-api');
 const SMS_GATEWAY_URL = process.env.SMS_GATEWAY_URL || '';
@@ -564,22 +565,29 @@ function httpError(status, code, message) {
   return Object.assign(new Error(message), { status, code });
 }
 
-export async function cancelBooking(bookingId, sessionUser, tenant, { reason, comment = null } = {}) {
+export async function cancelBooking(bookingId, sessionUser, tenant, { reason, comment = null, now = new Date() } = {}) {
   const { Slot, Booking } = tenantModels(tenant);
   const id = String(bookingId);
-  const cancelledAt = new Date();
-  const changes = { status: 'CANCELLED', cancelledAt, cancellationReason: reason };
-  if (comment) changes.cancellationComment = comment;
+  const owned = { _id: id, ownerId: sessionUser.id };
+  const refusal = (current) => {
+    if (!current) return httpError(404, 'not-found', 'Réservation introuvable.');
+    if (current.status === 'CANCELLED') return httpError(409, 'already-cancelled', 'Cette réservation est déjà annulée.');
+    if ((current.entriesUsed || 0) > 0) return httpError(409, 'already-used', ALREADY_USED_MESSAGE);
+    if (isExpired(current, now)) return httpError(410, 'expired', 'La séance est passée : cette réservation ne peut plus être annulée.');
+    return null;
+  };
 
+  const early = refusal(await Booking.findOne(owned).lean());
+  if (early) throw early;
+
+  const changes = { status: 'CANCELLED', cancelledAt: now, cancellationReason: reason };
+  if (comment) changes.cancellationComment = comment;
   const booking = await Booking.findOneAndUpdate(
-    { _id: id, ownerId: sessionUser.id, status: 'CONFIRMED', entriesUsed: { $in: [0, null] } },
+    { ...owned, status: 'CONFIRMED', entriesUsed: { $in: [0, null] } },
     { $set: changes }
   ).lean();
   if (!booking) {
-    const current = await Booking.findOne({ _id: id, ownerId: sessionUser.id }).lean();
-    if (!current) throw httpError(404, 'not-found', 'Réservation introuvable.');
-    if (current.status === 'CANCELLED') throw httpError(409, 'already-cancelled', 'Cette réservation est déjà annulée.');
-    throw httpError(409, 'already-used', ALREADY_USED_MESSAGE);
+    throw refusal(await Booking.findOne(owned).lean()) ?? httpError(409, 'already-used', ALREADY_USED_MESSAGE);
   }
 
   const restoreQty = booking.totalQuantity || 1;
@@ -594,7 +602,7 @@ export async function cancelBooking(bookingId, sessionUser, tenant, { reason, co
     quantity: restoreQty
   });
 
-  return { bookingId: id, status: 'CANCELLED', cancelledAt: cancelledAt.toISOString() };
+  return { bookingId: id, status: 'CANCELLED', cancelledAt: now.toISOString() };
 }
 
 async function releaseSeats(slotId, restoreQty, models, tenantSlug, seats = []) {
