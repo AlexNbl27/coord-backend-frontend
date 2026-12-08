@@ -14,6 +14,8 @@
     "test:coverage": "vitest run src/tests --coverage"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/core": "^3.1.1",
     "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
