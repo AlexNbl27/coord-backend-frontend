@@ -185,8 +185,15 @@ export function createSessionRouter(deps = {}) {
       if (!isPlainString(token, 128) || !token) {
         return problem(res, 400, 'Bad Request', 'Lien invalide ou expiré.');
       }
+      const tokenFilter = { resetTokenHash: hashResetToken(token), resetTokenExpires: { $gt: new Date() } };
+      const pendingUser = await users.findOne(tokenFilter);
+      if (!pendingUser) {
+        return problem(res, 400, 'Bad Request', 'Lien invalide ou expiré.');
+      }
+      // Avant de consommer le lien : si la suppression échoue, le lien reste utilisable pour réessayer.
+      await passkeys.deleteMany({ userId: String(pendingUser._id) });
       const user = await users.findOneAndUpdate(
-        { resetTokenHash: hashResetToken(token), resetTokenExpires: { $gt: new Date() } },
+        tokenFilter,
         {
           $set: { passwordHash: await hashPassword(password) },
           $inc: { sessionVersion: 1 },
@@ -196,7 +203,6 @@ export function createSessionRouter(deps = {}) {
       if (!user) {
         return problem(res, 400, 'Bad Request', 'Lien invalide ou expiré.');
       }
-      await passkeys.deleteMany({ userId: String(user._id) });
       return res.status(204).end();
     } catch (err) {
       return next(err);
