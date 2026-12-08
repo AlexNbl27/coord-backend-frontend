@@ -377,7 +377,7 @@ export function requireTenantAccess(req, res, next) {
     return next();
   }
   if (
-    req.sessionUser.role === 'CINEMA_ADMIN'
+    (req.sessionUser.role === 'CINEMA_ADMIN' || req.sessionUser.role === 'CINEMA_AGENT')
     && req.tenant?.slug
     && Array.isArray(req.sessionUser.cinemaSlugs)
     && req.sessionUser.cinemaSlugs.includes(req.tenant.slug)
