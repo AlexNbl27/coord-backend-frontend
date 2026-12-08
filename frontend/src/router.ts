@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vu
 import { useSession } from './composables/useSession';
 import { currentHostContext, planeRedirect } from './services/tenant';
 import { useCurrentCinema } from './composables/useCurrentCinema';
+import { useCheckinStore } from './stores/checkin';
 
 // Mirrors MFA_STEP_UP_TTL_MS in backend/src/services/sessionService.js
 const MFA_STEP_UP_MS = 5 * 60 * 1000;
@@ -87,6 +88,29 @@ const routes = [
       description: 'Gérez vos passkeys et la sécurité de votre compte',
       requiresAuth: true,
     },
+  },
+  {
+    path: '/checkin',
+    name: 'checkin',
+    component: () => import('./views/CheckinView.vue'),
+    meta: {
+      title: "CinéSlot - Contrôle d'entrée",
+      description: "Retrouver une réservation à partir de son code d'entrée",
+      requiresAuth: true,
+      requiresRole: ['CINEMA_ADMIN', 'CINEMA_AGENT'],
+    },
+  },
+  {
+    path: '/checkin/booking',
+    name: 'checkin-booking',
+    component: () => import('./views/CheckinBookingView.vue'),
+    meta: {
+      title: 'CinéSlot - Billet à contrôler',
+      description: "Enregistrer l'entrée d'un spectateur",
+      requiresAuth: true,
+      requiresRole: ['CINEMA_ADMIN', 'CINEMA_AGENT'],
+    },
+    beforeEnter: () => (useCheckinStore().booking ? true : { name: 'checkin', replace: true }),
   },
   {
     path: '/admin/logs',

@@ -193,6 +193,8 @@ const chooseCinemaHref = apexUrl('/cinemas');
 const isAdminPlane = hostContext.plane === 'admin';
 const { cinema, cinemaLabel } = useCurrentCinema();
 
+const isCheckinStaff = computed(() => currentUser.value?.role === 'CINEMA_ADMIN' || currentUser.value?.role === 'CINEMA_AGENT');
+
 type NavLink = { label: string; to?: string; href?: string };
 // The admin portal only serves admin pages (planeRedirect sends the public ones to /admin/cinemas).
 const navLinks = computed<NavLink[]>(() => (isAdminPlane
@@ -214,6 +216,7 @@ const navLinks = computed<NavLink[]>(() => (isAdminPlane
         { label: 'Séances', to: '/slots' },
         { label: 'Cinémas', href: chooseCinemaHref },
         { label: 'À propos', to: '/about' },
+        ...(isCheckinStaff.value ? [{ label: "Contrôle d'entrée", to: '/checkin' }] : []),
       ]));
 
 const handleLogout = async () => {

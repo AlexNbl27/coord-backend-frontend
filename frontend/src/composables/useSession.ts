@@ -4,7 +4,7 @@ import { currentHostContext } from '../services/tenant';
 import { clearLocalBookings } from './useReservations';
 import { loginWithPasskey, passkeyErrorMessage } from '../services/passkeys';
 
-export type UserRole = 'SUPER_ADMIN' | 'CINEMA_ADMIN' | 'SPECTATOR';
+export type UserRole = 'SUPER_ADMIN' | 'CINEMA_ADMIN' | 'CINEMA_AGENT' | 'SPECTATOR';
 
 export interface SpectatorUser {
   id: string;
