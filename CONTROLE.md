@@ -28,8 +28,6 @@ Contrats : `docs/openapi/checkin.openapi.json` (Prism 4010), `docs/openapi/ticke
 
 - **Délai d'attente.** Dans l'énoncé, seule la première délivrance est immédiate et les renouvellements attendent. Ici, toutes les entrées attendent l'ouverture des portes (`doorsOpenAt = startsAt − 30 min`, sinon 409 `too-early`). Après `startsAt + 30 min`, la réponse est 410 `expired`.
 - **Architecture.** Il n'y a pas de BFF séparé : le back CinéSlot est à la fois le BFF du contrôle et le propriétaire des données. Le contrat partenaire OAuth décrit l'accès d'un tiers ; comme dans l'énoncé, il n'est pas exécuté.
-- **Forme de `/me`.** `cinema` est un objet `{slug, name}` : le front affiche le nom et le slug sert aux comparaisons.
-
 ## 2. Défauts de sécurité des maquettes et endroit où chacun est fermé
 
 | # | Défaut | Fermé dans |
