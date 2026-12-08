@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { apiClient } from '../services/apiClient';
-import { formatHour, type CheckinBooking, type CheckinRole } from '../services/checkinRules';
+import { actionFor, entryState, type CheckinBooking, type CheckinRole } from '../services/checkinRules';
+import { earlyVerdict, fullVerdict, problemVerdict, validVerdict, type Verdict } from '../services/checkinVerdict';
 import { readProblem, type Problem } from '../services/problem';
 
 interface CheckinMe {
@@ -16,6 +17,8 @@ interface EntryResult {
   enteredAt: string;
 }
 
+export type ScanOutcome = 'busy' | 'ignored' | 'verdict' | 'check';
+
 const CHECKIN_REQUEST = {
   skipRetry: true,
   skipOfflineTrigger: true,
@@ -23,20 +26,30 @@ const CHECKIN_REQUEST = {
   headers: { Accept: 'application/json, application/problem+json' },
 };
 
+// A scanner can read the same QR code twice in a row; only a deliberate rescan admits the next person.
+export const RESCAN_GUARD_MS = 2000;
+
 export const useCheckinStore = defineStore('checkin', () => {
   const me = ref<CheckinMe | null>(null);
   const booking = ref<CheckinBooking | null>(null);
   const code = ref('');
   const problem = ref<Problem | null>(null);
-  const notice = ref<{ kind: 'success' | 'info'; text: string } | null>(null);
+  const verdict = ref<(Verdict & { id: number }) | null>(null);
+  const validationRequested = ref(false);
   const pending = ref(false);
-  const closed = ref(false);
   const retrySeconds = ref(0);
 
-  let pendingKey: string | null = null;
+  let verdictId = 0;
+  let retryKey: { bookingId: string; key: string } | null = null;
+  let lastAdmitted: { code: string; at: number } | null = null;
   let ticker: ReturnType<typeof setInterval> | null = null;
 
   const throttled = computed(() => retrySeconds.value > 0);
+
+  function show(next: Verdict) {
+    verdictId += 1;
+    verdict.value = { ...next, id: verdictId };
+  }
 
   function stopTicker() {
     if (ticker) clearInterval(ticker);
@@ -50,6 +63,7 @@ export const useCheckinStore = defineStore('checkin', () => {
       retrySeconds.value -= 1;
       if (retrySeconds.value <= 0) {
         if (problem.value?.status === 429) problem.value = null;
+        if (verdict.value?.kind === 'blocked') verdict.value = null;
         stopTicker();
       }
     }, 1000);
@@ -62,14 +76,16 @@ export const useCheckinStore = defineStore('checkin', () => {
     return p;
   }
 
-  async function loadMe() {
+  async function loadMe(): Promise<boolean> {
     try {
       const { data } = await apiClient.get<CheckinMe>('/api/checkin/me', CHECKIN_REQUEST);
       me.value = data;
       clearProblem();
+      return true;
     } catch (err) {
       me.value = null;
       fail(err);
+      return false;
     }
   }
 
@@ -81,9 +97,7 @@ export const useCheckinStore = defineStore('checkin', () => {
       booking.value = data;
       code.value = entryCode;
       problem.value = null;
-      notice.value = null;
-      closed.value = false;
-      pendingKey = null;
+      validationRequested.value = false;
       return true;
     } catch (err) {
       fail(err);
@@ -93,35 +107,58 @@ export const useCheckinStore = defineStore('checkin', () => {
     }
   }
 
-  function closeOn(p: Problem) {
-    if (p.type === '/errors/already-used' && booking.value) booking.value.entries.used = booking.value.entries.total;
-    if (p.type === '/errors/already-used' || p.status === 410) closed.value = true;
+  async function scan(entryCode: string, now: () => number = Date.now): Promise<ScanOutcome> {
+    if (pending.value || throttled.value) return 'busy';
+    if (lastAdmitted && lastAdmitted.code === entryCode && now() - lastAdmitted.at < RESCAN_GUARD_MS) return 'ignored';
+    verdict.value = null;
+
+    if (!me.value && !(await loadMe())) {
+      show(problemVerdict(problem.value!));
+      return 'verdict';
+    }
+    if (!(await lookup(entryCode))) {
+      show(problemVerdict(problem.value!));
+      return 'verdict';
+    }
+
+    const current = booking.value!;
+    const state = entryState(current, now());
+    if (state === 'full') {
+      show(fullVerdict(current));
+      return 'verdict';
+    }
+    if (state === 'too-early') {
+      show(earlyVerdict(current));
+      return 'verdict';
+    }
+    if (current.requiresManagerCheck || actionFor(me.value!.role, current) !== 'enter') return 'check';
+
+    await enter(now);
+    return 'verdict';
   }
 
-  async function enter(): Promise<void> {
+  async function enter(now: () => number = Date.now): Promise<void> {
     const current = booking.value;
     if (!current || pending.value || throttled.value) return;
-    const key = pendingKey ?? crypto.randomUUID();
-    pendingKey = key;
+    const key = retryKey?.bookingId === current.id ? retryKey.key : crypto.randomUUID();
+    retryKey = { bookingId: current.id, key };
     pending.value = true;
-    notice.value = null;
     try {
       const { data } = await apiClient.post<EntryResult>(
         `/api/checkin/bookings/${encodeURIComponent(current.id)}/entries`,
         { code: code.value },
         { ...CHECKIN_REQUEST, headers: { ...CHECKIN_REQUEST.headers, 'Idempotency-Key': key } },
       );
-      pendingKey = null;
+      retryKey = null;
       problem.value = null;
       current.entries.used = Math.min(current.entries.total, data.entryNumber);
-      notice.value = {
-        kind: 'success',
-        text: `Entrée ${data.entryNumber} enregistrée à ${formatHour(data.enteredAt)}. Reste ${data.remaining} entrée(s).`,
-      };
+      lastAdmitted = { code: code.value, at: now() };
+      show(validVerdict(current, data.entryNumber));
     } catch (err) {
       const p = fail(err);
-      if (p.status > 0 && p.status < 500) pendingKey = null;
-      closeOn(p);
+      if (p.status > 0 && p.status < 500) retryKey = null;
+      if (p.type === '/errors/already-used') current.entries.used = current.entries.total;
+      show(problemVerdict(p, current));
     } finally {
       pending.value = false;
     }
@@ -130,7 +167,6 @@ export const useCheckinStore = defineStore('checkin', () => {
   async function requestValidation(): Promise<void> {
     if (!booking.value || pending.value || throttled.value) return;
     pending.value = true;
-    notice.value = null;
     try {
       await apiClient.post(
         `/api/checkin/bookings/${encodeURIComponent(booking.value.id)}/validation-requests`,
@@ -138,9 +174,9 @@ export const useCheckinStore = defineStore('checkin', () => {
         CHECKIN_REQUEST,
       );
       problem.value = null;
-      notice.value = { kind: 'info', text: 'Demande envoyée au responsable' };
+      validationRequested.value = true;
     } catch (err) {
-      closeOn(fail(err));
+      show(problemVerdict(fail(err), booking.value));
     } finally {
       pending.value = false;
     }
@@ -150,12 +186,15 @@ export const useCheckinStore = defineStore('checkin', () => {
     if (problem.value?.status !== 429) problem.value = null;
   }
 
+  function dismiss() {
+    if (verdict.value?.kind !== 'blocked') verdict.value = null;
+  }
+
   function reset() {
     booking.value = null;
     code.value = '';
-    notice.value = null;
-    closed.value = false;
-    pendingKey = null;
+    validationRequested.value = false;
+    dismiss();
     clearProblem();
   }
 
@@ -164,6 +203,9 @@ export const useCheckinStore = defineStore('checkin', () => {
     stopTicker();
     retrySeconds.value = 0;
     problem.value = null;
+    verdict.value = null;
+    retryKey = null;
+    lastAdmitted = null;
     me.value = null;
   }
 
@@ -171,16 +213,18 @@ export const useCheckinStore = defineStore('checkin', () => {
     me,
     booking,
     problem,
-    notice,
+    verdict,
+    validationRequested,
     pending,
-    closed,
     retrySeconds,
     throttled,
     loadMe,
     lookup,
+    scan,
     enter,
     requestValidation,
     clearProblem,
+    dismiss,
     reset,
     signOut,
   };

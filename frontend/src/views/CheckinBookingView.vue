@@ -1,20 +1,19 @@
 <template>
-  <div class="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
-    <div v-if="checkin.booking" class="max-w-2xl mx-auto">
-      <div class="flex flex-wrap items-center gap-3">
-        <h1 class="font-display text-3xl font-bold text-white tracking-tight">Billet à contrôler</h1>
-        <span v-if="cancelled" class="px-3 py-1 rounded-full text-xs font-bold bg-red-600 text-white">Annulée</span>
-        <span v-else-if="expired" class="px-3 py-1 rounded-full text-xs font-bold bg-cinema-border text-white">Expirée</span>
-        <span v-else-if="booking.requiresManagerCheck" class="px-3 py-1 rounded-full text-xs font-bold bg-accent-gold/15 border border-accent-gold/50 text-accent-gold">
-          Tarif réduit à vérifier
-        </span>
+  <div class="page-center">
+    <div v-if="checkin.booking" class="max-w-2xl mx-auto w-full">
+      <div class="flex items-center gap-3 sm:gap-4 p-4 sm:p-5 rounded-2xl border" :class="header.box">
+        <VerdictIcon :kind="header.kind" class="w-10 h-10 sm:w-14 sm:h-14 shrink-0" :class="header.icon" />
+        <div>
+          <h1 class="font-display text-xl sm:text-3xl font-bold text-white tracking-tight leading-tight break-words">{{ header.title }}</h1>
+          <p class="text-sm mt-0.5" :class="header.detail">{{ header.subtitle }}</p>
+        </div>
       </div>
-      <p class="text-cinema-textMuted text-sm mt-1 mb-6 min-h-[1.25rem]">
+      <p class="text-cinema-textMuted text-sm mt-3 mb-6 min-h-[1.25rem]">
         <template v-if="checkin.me">{{ staffLabel }}</template>
       </p>
 
-      <section aria-labelledby="holder-name" class="bg-cinema-card/60 border border-cinema-border/50 rounded-2xl p-6">
-        <h2 id="holder-name" class="text-2xl font-bold text-white">{{ booking.holder.name }}</h2>
+      <section aria-labelledby="holder-name" class="bg-cinema-card/60 border border-cinema-border/50 rounded-2xl p-4 sm:p-6">
+        <h2 id="holder-name" class="text-xl sm:text-2xl font-bold text-white break-words">{{ booking.holder.name }}</h2>
         <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 text-sm">
           <div>
             <dt class="text-xs text-cinema-textMuted">Film</dt>
@@ -30,7 +29,7 @@
           </div>
           <div>
             <dt class="text-xs text-cinema-textMuted">Places</dt>
-            <dd class="font-semibold text-emerald-400">{{ booking.seats.join(', ') || '—' }}</dd>
+            <dd class="font-semibold text-emerald-400">{{ booking.seats.join(', ') || '-' }}</dd>
           </div>
           <div class="sm:col-span-2">
             <dt class="text-xs text-cinema-textMuted">Tarifs</dt>
@@ -40,7 +39,7 @@
                   v-for="ticket in booking.tickets"
                   :key="ticket.category"
                   class="px-2.5 py-1 rounded-md border text-xs font-semibold"
-                  :class="REDUCED.has(ticket.category) ? 'border-accent-gold/50 text-accent-gold' : 'border-cinema-border text-white'"
+                  :class="REDUCED.has(ticket.category) ? 'border-orange-400/60 text-orange-300' : 'border-cinema-border text-white'"
                 >
                   {{ ticket.quantity }} × {{ ticket.label }}
                 </li>
@@ -49,47 +48,33 @@
           </div>
         </dl>
 
-        <div class="mt-6 pt-4 border-t border-cinema-border/40">
-          <p class="text-lg font-bold text-white">{{ entriesLabel }}</p>
-          <div
-            v-if="booking.entries.total > 1"
-            role="progressbar"
-            aria-label="Entrées utilisées"
-            :aria-valuenow="booking.entries.used"
-            aria-valuemin="0"
-            :aria-valuemax="booking.entries.total"
-            :aria-valuetext="`${booking.entries.used} entrée(s) utilisée(s) sur ${booking.entries.total}`"
-            class="mt-2 h-3 rounded bg-cinema-border/40"
-          >
-            <span class="block h-3 rounded bg-accent-gold" :style="{ width: `${(booking.entries.used / booking.entries.total) * 100}%` }"></span>
-          </div>
+        <div class="mt-6 pt-4 border-t border-cinema-border/40 text-white">
+          <EntryDots :used="booking.entries.used" :total="booking.entries.total" size="lg" />
         </div>
       </section>
 
-      <p v-if="state === 'too-early' && !checkin.closed" class="mt-6 p-4 rounded-xl bg-amber-950/80 border border-amber-500/60 text-amber-200 text-sm font-semibold">
-        Portes ouvertes à {{ formatHour(booking.entries.doorsOpenAt!) }}
+      <p v-if="action === 'request'" class="mt-6 text-sm font-semibold text-orange-200">
+        Appelez un responsable pour vérifier les justificatifs.
       </p>
-
-      <div
-        v-if="checkin.notice"
-        role="status"
-        class="mt-6 p-4 rounded-xl text-sm font-semibold"
-        :class="checkin.notice.kind === 'success' ? 'bg-emerald-950/80 border border-emerald-500/50 text-emerald-200' : 'bg-sky-950/80 border border-sky-500/50 text-sky-200'"
-      >
-        {{ checkin.notice.text }}
-      </div>
-
-      <CheckinProblem v-if="checkin.problem" :problem="checkin.problem" :retry-seconds="checkin.retrySeconds" />
 
       <div class="mt-6 flex flex-col sm:flex-row gap-3">
         <button
-          v-if="showAction"
+          v-if="action === 'enter'"
           type="button"
           :disabled="checkin.pending || checkin.throttled"
           class="flex-1 px-4 py-3 rounded-md bg-accent-gold text-cinema-dark font-bold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          @click="act"
+          @click="checkin.enter()"
         >
-          {{ actionLabel }}
+          Valider l'entrée ({{ booking.entries.used + 1 }}/{{ booking.entries.total }})
+        </button>
+        <button
+          v-if="action === 'request'"
+          type="button"
+          :disabled="checkin.pending || checkin.throttled || checkin.validationRequested"
+          class="flex-1 px-4 py-3 rounded-md bg-orange-400 text-cinema-dark font-bold text-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+          @click="checkin.requestValidation()"
+        >
+          {{ checkin.validationRequested ? 'Responsable signalé' : 'Signaler au responsable' }}
         </button>
         <button
           v-if="!checkin.me && checkin.problem"
@@ -109,16 +94,38 @@
           Billet suivant
         </button>
       </div>
+      <p v-if="!checkin.me && checkin.problem" role="alert" class="mt-3 text-sm text-red-300">{{ checkin.problem.title }}</p>
     </div>
+
+    <CheckinVerdict
+      v-if="checkin.verdict"
+      :key="checkin.verdict.id"
+      :verdict="checkin.verdict"
+      :retry-seconds="checkin.retrySeconds"
+      @next="next"
+      @retry="checkin.enter()"
+    >
+      <template #extra>
+        <EntryDots
+          v-if="checkin.verdict.kind === 'valid' && checkin.booking && checkin.booking.entries.total > 1"
+          :used="checkin.booking.entries.used"
+          :total="checkin.booking.entries.total"
+          size="lg"
+          class="text-white"
+        />
+      </template>
+    </CheckinVerdict>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useCheckinStore } from '../stores/checkin';
-import CheckinProblem from '../components/CheckinProblem.vue';
-import { actionFor, entryState, formatHour } from '../services/checkinRules';
+import CheckinVerdict from '../components/CheckinVerdict.vue';
+import EntryDots from '../components/EntryDots.vue';
+import VerdictIcon from '../components/VerdictIcon.vue';
+import { actionFor, formatHour } from '../services/checkinRules';
 
 const REDUCED = new Set(['YOUTH', 'SENIOR', 'CHILD']);
 
@@ -126,28 +133,31 @@ const router = useRouter();
 const checkin = useCheckinStore();
 const booking = computed(() => checkin.booking!);
 
-const now = ref(Date.now());
-let clock: ReturnType<typeof setInterval> | undefined;
-
-const state = computed(() => entryState(booking.value, now.value));
 const action = computed(() => (checkin.me ? actionFor(checkin.me.role, booking.value) : null));
+
+const header = computed(() =>
+  booking.value.requiresManagerCheck
+    ? {
+        kind: 'check' as const,
+        title: 'Tarif réduit à vérifier',
+        subtitle: 'Contrôlez le justificatif de chaque tarif réduit.',
+        box: 'bg-orange-950/70 border-orange-500/50',
+        icon: 'text-orange-400',
+        detail: 'text-orange-100',
+      }
+    : {
+        kind: 'valid' as const,
+        title: 'Billet à contrôler',
+        subtitle: 'Vérifiez le billet puis validez l\'entrée.',
+        box: 'bg-cinema-card/60 border-cinema-border/50',
+        icon: 'text-emerald-400',
+        detail: 'text-cinema-textMuted',
+      },
+);
+
 const staffLabel = computed(() => {
   const { name, role, cinema } = checkin.me!;
   return [name, role === 'CINEMA_ADMIN' ? 'Responsable' : "Agent d'accueil", cinema?.name].filter(Boolean).join(' · ');
-});
-const showAction = computed(() => !checkin.closed && state.value === 'open' && action.value !== null);
-
-const cancelled = computed(() => checkin.problem?.type === '/errors/cancelled');
-const expired = computed(() => checkin.problem?.status === 410 && !cancelled.value);
-
-const entriesLabel = computed(() => {
-  const { used, total } = booking.value.entries;
-  return used >= total ? `Toutes les entrées ont été utilisées (${total} sur ${total})` : `Entrée ${used + 1} sur ${total}`;
-});
-
-const actionLabel = computed(() => {
-  const { used, total } = booking.value.entries;
-  return action.value === 'request' ? 'Demander la validation' : `Valider l'entrée (${used + 1}/${total})`;
 });
 
 const showtimeLabel = computed(() => {
@@ -156,19 +166,12 @@ const showtimeLabel = computed(() => {
   return `${day} à ${formatHour(startsAt)}`;
 });
 
-const act = () => (action.value === 'request' ? checkin.requestValidation() : checkin.enter());
-
 const next = async () => {
   checkin.reset();
   await router.push({ name: 'checkin' });
 };
 
 onMounted(() => {
-  void checkin.loadMe();
-  clock = setInterval(() => {
-    now.value = Date.now();
-  }, 15000);
+  if (!checkin.me) void checkin.loadMe();
 });
-
-onUnmounted(() => clearInterval(clock));
 </script>
