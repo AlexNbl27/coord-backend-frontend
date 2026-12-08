@@ -1,0 +1,450 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CinéSlot · Contrôle d'entrée",
+    "version": "1.0.0",
+    "description": "Contrôle des billets à l'entrée d'un cinéma (équivalent du comptoir PharmaRelais). Un scan du code d'entrée enregistre une personne. Aucune route de liste : on n'accède à une réservation qu'en connaissant son code.",
+    "license": { "name": "Usage pédagogique", "identifier": "CC-BY-4.0" }
+  },
+  "servers": [
+    {
+      "url": "http://{cinema}.cineslot.localhost:3001",
+      "description": "Hôte du cinéma",
+      "variables": { "cinema": { "default": "cine-bellecour", "description": "Slug du cinéma" } }
+    }
+  ],
+  "security": [{ "session": [] }],
+  "tags": [{ "name": "checkin", "description": "Contrôle d'entrée par le personnel du cinéma" }],
+  "paths": {
+    "/api/checkin/me": {
+      "get": {
+        "operationId": "getCheckinMe",
+        "summary": "Membre du personnel connecté",
+        "description": "Renvoie le nom, le rôle et le cinéma du membre du personnel. Le front s'en sert pour n'afficher le bouton d'entrée qu'au responsable sur un billet à tarif réduit.",
+        "tags": ["checkin"],
+        "responses": {
+          "200": {
+            "description": "Membre du personnel du cinéma",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CheckinMe" },
+                "examples": {
+                  "manager": { "$ref": "#/components/examples/meManager" },
+                  "agent": { "$ref": "#/components/examples/meAgent" }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Session" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/checkin/lookup": {
+      "post": {
+        "operationId": "lookupBooking",
+        "summary": "Retrouver un billet par son code d'entrée",
+        "description": "Le code est envoyé dans le corps, jamais dans l'URL. Les codes incorrects sont comptés : au-delà de la limite, 429.",
+        "tags": ["checkin"],
+        "requestBody": { "$ref": "#/components/requestBodies/CodeBody" },
+        "responses": {
+          "200": {
+            "description": "Billet trouvé (données minimales pour le contrôle)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CheckinBooking" },
+                "examples": {
+                  "standard": { "$ref": "#/components/examples/bookingStandard" },
+                  "group": { "$ref": "#/components/examples/bookingGroup" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Invalid" },
+          "401": { "$ref": "#/components/responses/Session" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "410": { "$ref": "#/components/responses/Gone" },
+          "429": { "$ref": "#/components/responses/TooMany" }
+        }
+      }
+    },
+    "/api/checkin/bookings/{id}/entries": {
+      "post": {
+        "operationId": "createEntry",
+        "summary": "Enregistrer une entrée (un scan = une personne)",
+        "description": "Le code est redonné dans le corps : connaître l'identifiant ne suffit pas. L'en-tête Idempotency-Key empêche un double clic de compter deux entrées. Un agent reçoit 403 sur un billet à tarif réduit.",
+        "tags": ["checkin"],
+        "parameters": [
+          { "$ref": "#/components/parameters/BookingId" },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Identifiant unique de la tentative ; rejouer la même clé ne compte pas une seconde entrée.",
+            "schema": { "type": "string", "format": "uuid" },
+            "example": "0b8e4a52-6c1d-4f3a-9e27-5d1c8f0a3b64"
+          }
+        ],
+        "requestBody": { "$ref": "#/components/requestBodies/CodeBody" },
+        "responses": {
+          "200": {
+            "description": "Entrée enregistrée",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EntryResult" },
+                "examples": {
+                  "full": { "$ref": "#/components/examples/entryFull" },
+                  "partial": { "$ref": "#/components/examples/entryPartial" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Invalid" },
+          "401": { "$ref": "#/components/responses/Session" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "410": { "$ref": "#/components/responses/Gone" },
+          "429": { "$ref": "#/components/responses/TooMany" }
+        }
+      }
+    },
+    "/api/checkin/bookings/{id}/validation-requests": {
+      "post": {
+        "operationId": "requestValidation",
+        "summary": "Demander la validation d'un responsable",
+        "description": "Utilisé par l'agent devant un billet à tarif réduit. La demande est acceptée sans corps de réponse.",
+        "tags": ["checkin"],
+        "parameters": [{ "$ref": "#/components/parameters/BookingId" }],
+        "requestBody": { "$ref": "#/components/requestBodies/CodeBody" },
+        "responses": {
+          "202": { "description": "Demande de validation transmise au responsable" },
+          "400": { "$ref": "#/components/responses/Invalid" },
+          "401": { "$ref": "#/components/responses/Session" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "410": { "$ref": "#/components/responses/Gone" },
+          "429": { "$ref": "#/components/responses/TooMany" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "cineslot_session",
+        "description": "Cookie de session CinéSlot (HttpOnly)"
+      }
+    },
+    "parameters": {
+      "BookingId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identifiant de la réservation (UUID, jamais séquentiel)",
+        "schema": { "type": "string", "format": "uuid" },
+        "example": "6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40"
+      }
+    },
+    "requestBodies": {
+      "CodeBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/CodeRequest" },
+            "example": { "code": "K7QM3XWP9TDA" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "EntryCode": {
+        "type": "string",
+        "description": "Code d'entrée de 12 caractères (32 symboles, sans I, O, 0 ni 1), envoyé sans espace. Affiché « K7QM 3XWP 9TDA ».",
+        "pattern": "^[A-HJ-NP-Z2-9]{12}$",
+        "minLength": 12,
+        "maxLength": 12,
+        "examples": ["K7QM3XWP9TDA"]
+      },
+      "CodeRequest": {
+        "type": "object",
+        "required": ["code"],
+        "additionalProperties": false,
+        "properties": { "code": { "$ref": "#/components/schemas/EntryCode" } }
+      },
+      "CheckinMe": {
+        "type": "object",
+        "required": ["name", "role", "cinema"],
+        "properties": {
+          "name": { "type": "string" },
+          "role": { "type": "string", "enum": ["CINEMA_ADMIN", "CINEMA_AGENT"] },
+          "cinema": {
+            "type": "object",
+            "required": ["slug", "name"],
+            "properties": { "slug": { "type": "string" }, "name": { "type": "string" } }
+          }
+        }
+      },
+      "TicketLine": {
+        "type": "object",
+        "required": ["category", "label", "quantity"],
+        "additionalProperties": false,
+        "properties": {
+          "category": { "type": "string", "enum": ["ADULT", "YOUTH", "SENIOR", "CHILD"] },
+          "label": { "type": "string" },
+          "quantity": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "CheckinBooking": {
+        "type": "object",
+        "description": "Projection minimale pour le contrôle : ni email, ni ownerId, ni montant, ni téléphone, ni motif d'annulation.",
+        "required": ["id", "holder", "movie", "showtime", "seats", "tickets", "entries", "requiresManagerCheck"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "holder": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": { "name": { "type": "string" } }
+          },
+          "movie": {
+            "type": "object",
+            "required": ["title"],
+            "additionalProperties": false,
+            "properties": { "title": { "type": "string" } }
+          },
+          "showtime": {
+            "type": "object",
+            "required": ["hall", "startsAt"],
+            "additionalProperties": false,
+            "properties": {
+              "hall": { "type": "string" },
+              "startsAt": { "type": "string", "format": "date-time" }
+            }
+          },
+          "seats": { "type": "array", "items": { "type": "string" } },
+          "tickets": { "type": "array", "items": { "$ref": "#/components/schemas/TicketLine" } },
+          "entries": {
+            "type": "object",
+            "required": ["total", "used", "doorsOpenAt"],
+            "additionalProperties": false,
+            "properties": {
+              "total": { "type": "integer", "minimum": 1, "description": "totalQuantity de la commande" },
+              "used": { "type": "integer", "minimum": 0 },
+              "doorsOpenAt": { "type": "string", "format": "date-time", "description": "startsAt − 30 min" }
+            }
+          },
+          "requiresManagerCheck": {
+            "type": "boolean",
+            "description": "Vrai si la commande contient un tarif réduit (YOUTH, SENIOR, CHILD)"
+          }
+        }
+      },
+      "EntryResult": {
+        "type": "object",
+        "required": ["id", "status", "entryNumber", "remaining", "enteredAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "enum": ["PARTIALLY_ENTERED", "FULLY_ENTERED"] },
+          "entryNumber": { "type": "integer", "minimum": 1 },
+          "remaining": { "type": "integer", "minimum": 0 },
+          "enteredAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "RFC 9457. D'autres champs sont tolérés (le back ajoute message). Le front choisit son comportement selon type, jamais selon le texte.",
+        "required": ["type", "title", "status"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "Invalid": {
+        "description": "Demande invalide (corps, code ou identifiant mal formé)",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "examples": { "invalid": { "$ref": "#/components/examples/invalid" } }
+          }
+        }
+      },
+      "Session": {
+        "description": "Session absente ou expirée",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "examples": { "session": { "$ref": "#/components/examples/session" } }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Pas un membre du personnel de ce cinéma, ou agent devant un billet à tarif réduit",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "examples": { "forbidden": { "$ref": "#/components/examples/forbidden" } }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Aucun billet ne correspond à ce code",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "examples": { "notFound": { "$ref": "#/components/examples/notFound" } }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Entrées épuisées, ou portes pas encore ouvertes",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "examples": {
+              "alreadyUsed": { "$ref": "#/components/examples/alreadyUsed" },
+              "tooEarly": { "$ref": "#/components/examples/tooEarly" }
+            }
+          }
+        }
+      },
+      "Gone": {
+        "description": "Séance expirée ou réservation annulée (le motif n'est jamais renvoyé)",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "examples": {
+              "expired": { "$ref": "#/components/examples/expired" },
+              "cancelled": { "$ref": "#/components/examples/cancelled" }
+            }
+          }
+        }
+      },
+      "TooMany": {
+        "description": "Trop de codes incorrects",
+        "headers": {
+          "Retry-After": {
+            "description": "Secondes avant de pouvoir réessayer",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1 },
+            "example": 60
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" },
+            "examples": { "tooMany": { "$ref": "#/components/examples/tooMany" } }
+          }
+        }
+      }
+    },
+    "examples": {
+      "meManager": {
+        "summary": "Responsable (CINEMA_ADMIN)",
+        "value": { "name": "Sophie Bernard", "role": "CINEMA_ADMIN", "cinema": { "slug": "cine-bellecour", "name": "Ciné Bellecour" } }
+      },
+      "meAgent": {
+        "summary": "Agent d'accueil (CINEMA_AGENT)",
+        "value": { "name": "Léo Garcia", "role": "CINEMA_AGENT", "cinema": { "slug": "cine-bellecour", "name": "Ciné Bellecour" } }
+      },
+      "bookingStandard": {
+        "summary": "Billet 1 place, plein tarif",
+        "value": {
+          "id": "6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40",
+          "holder": { "name": "Camille Leroy" },
+          "movie": { "title": "Interstellar" },
+          "showtime": { "hall": "Salle 1 - IMAX Laser", "startsAt": "2026-12-08T20:30:00+01:00" },
+          "seats": ["D5"],
+          "tickets": [{ "category": "ADULT", "label": "Adulte", "quantity": 1 }],
+          "entries": { "total": 1, "used": 0, "doorsOpenAt": "2026-12-08T20:00:00+01:00" },
+          "requiresManagerCheck": false
+        }
+      },
+      "bookingGroup": {
+        "summary": "Billet de groupe avec tarif réduit",
+        "value": {
+          "id": "0b7e4d21-8c3a-4f6e-a1d5-7e9c2b4f6a18",
+          "holder": { "name": "Hugo Martin" },
+          "movie": { "title": "Interstellar" },
+          "showtime": { "hall": "Salle 1 - IMAX Laser", "startsAt": "2026-12-08T20:30:00+01:00" },
+          "seats": ["F7", "F8", "F9", "F10"],
+          "tickets": [
+            { "category": "ADULT", "label": "Adulte", "quantity": 2 },
+            { "category": "YOUTH", "label": "Jeune (-26 ans)", "quantity": 2 }
+          ],
+          "entries": { "total": 4, "used": 1, "doorsOpenAt": "2026-12-08T20:00:00+01:00" },
+          "requiresManagerCheck": true
+        }
+      },
+      "entryFull": {
+        "summary": "Billet 1 place : entrée unique",
+        "value": {
+          "id": "6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40",
+          "status": "FULLY_ENTERED",
+          "entryNumber": 1,
+          "remaining": 0,
+          "enteredAt": "2026-12-08T20:12:00+01:00"
+        }
+      },
+      "entryPartial": {
+        "summary": "Groupe : entrée 2 sur 4",
+        "value": {
+          "id": "0b7e4d21-8c3a-4f6e-a1d5-7e9c2b4f6a18",
+          "status": "PARTIALLY_ENTERED",
+          "entryNumber": 2,
+          "remaining": 2,
+          "enteredAt": "2026-12-08T20:14:00+01:00"
+        }
+      },
+      "invalid": {
+        "summary": "Demande invalide",
+        "value": { "type": "/errors/invalid", "title": "Demande invalide", "status": 400 }
+      },
+      "session": {
+        "summary": "Session absente",
+        "value": { "type": "/errors/session", "title": "Reconnectez-vous", "status": 401 }
+      },
+      "forbidden": {
+        "summary": "Rôle insuffisant",
+        "value": { "type": "/errors/forbidden", "title": "Seul un responsable peut valider ce billet.", "status": 403 }
+      },
+      "notFound": {
+        "summary": "Code inconnu",
+        "value": { "type": "/errors/not-found", "title": "Aucun billet ne correspond à ce code.", "status": 404 }
+      },
+      "alreadyUsed": {
+        "summary": "Entrées épuisées",
+        "value": { "type": "/errors/already-used", "title": "Toutes les entrées de ce billet ont déjà été utilisées.", "status": 409 }
+      },
+      "tooEarly": {
+        "summary": "Portes pas encore ouvertes",
+        "value": { "type": "/errors/too-early", "title": "Les portes ne sont pas encore ouvertes.", "status": 409, "detail": "Possible à partir de 20 h 00." }
+      },
+      "expired": {
+        "summary": "Séance expirée",
+        "value": { "type": "/errors/expired", "title": "Cette séance n'est plus accessible.", "status": 410 }
+      },
+      "cancelled": {
+        "summary": "Réservation annulée",
+        "value": {
+          "type": "/errors/cancelled",
+          "title": "Cette réservation a été annulée.",
+          "status": 410,
+          "detail": "N'acceptez pas ce billet. Orientez le spectateur vers l'accueil."
+        }
+      },
+      "tooMany": {
+        "summary": "Limite d'essais atteinte",
+        "value": { "type": "/errors/too-many-attempts", "title": "Trop de codes incorrects. Réessayez dans une minute.", "status": 429 }
+      }
+    }
+  }
+}
