@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Passkey } from '../models/Passkey.js';
 import { User } from '../models/User.js';
-import { WebauthnChallenge } from '../models/WebauthnChallenge.js';
+import { CHALLENGE_TTL_SECONDS, WebauthnChallenge } from '../models/WebauthnChallenge.js';
 
 const lean = async (query) => (typeof query?.lean === 'function' ? query.lean() : query);
 
@@ -38,7 +38,12 @@ export function createMongoPasskeyStores({ users = User, passkeys = Passkey, cha
         await challenges.create({ _id: id, type, challenge, userId });
         return id;
       },
-      consume: (id, type) => lean(challenges.findOneAndDelete({ _id: id, type }))
+      // L'index TTL de Mongo ne purge qu'environ toutes les 60 s : l'expiration est donc aussi vérifiée ici.
+      consume: (id, type) => lean(challenges.findOneAndDelete({
+        _id: id,
+        type,
+        createdAt: { $gt: new Date(Date.now() - CHALLENGE_TTL_SECONDS * 1000) }
+      }))
     }
   };
 }

@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient';
+import type { UserRole } from '../composables/useSession';
 import {
   assertionJson,
   registrationJson,
@@ -21,7 +22,7 @@ export interface PasskeyUser {
   id: string;
   name: string;
   email: string;
-  role?: 'SUPER_ADMIN' | 'CINEMA_ADMIN' | 'SPECTATOR';
+  role?: UserRole;
 }
 
 const BASE = '/api/session/passkeys';
@@ -91,6 +92,12 @@ export async function listPasskeys(): Promise<PasskeyView[]> {
 
 export async function deletePasskey(id: string): Promise<void> {
   await apiClient.delete(`${BASE}/${encodeURIComponent(id)}`, REQUEST_OPTIONS);
+}
+
+// Le back exige une connexion récente pour ajouter une passkey (un cookie de session volé ne suffit pas).
+export function isReauthRequired(err: unknown): boolean {
+  const response = (err as { response?: { status?: number; data?: { code?: string } } })?.response;
+  return response?.status === 403 && response.data?.code === 'REAUTH_REQUIRED';
 }
 
 export function passkeyErrorMessage(err: unknown, { conditional = false } = {}): string {

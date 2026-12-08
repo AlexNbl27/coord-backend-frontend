@@ -31,6 +31,12 @@
 
     <p v-if="message" role="status" class="success-message">{{ message }}</p>
     <p v-if="error" role="alert" class="error-message">{{ error }}</p>
+    <div v-if="reauth" class="flex flex-col sm:flex-row sm:items-center gap-3">
+      <p class="text-sm text-cinema-textMuted">
+        Par sécurité, ajouter une passkey demande une connexion de moins de 10 minutes.
+      </p>
+      <button type="button" class="btn btn-outline shrink-0" @click="reconnect">Me reconnecter</button>
+    </div>
 
     <div>
       <h3 class="text-sm font-semibold text-white mb-2">Vos passkeys</h3>
@@ -86,9 +92,12 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { useSession } from '../composables/useSession';
 import {
   createPasskey,
   deletePasskey,
+  isReauthRequired,
   listPasskeys,
   passkeyErrorMessage,
   passkeysSupported,
@@ -103,6 +112,14 @@ const busy = ref(false);
 const message = ref('');
 const error = ref('');
 const confirmId = ref<string | null>(null);
+const reauth = ref(false);
+const router = useRouter();
+const { logout } = useSession();
+
+async function reconnect() {
+  await logout();
+  await router.push({ name: 'login', query: { redirect: '/profil' } });
+}
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 const formatDate = (value: string | null) => (value ? dateFormat.format(new Date(value)) : '—');
@@ -122,12 +139,14 @@ async function add() {
   busy.value = true;
   message.value = '';
   error.value = '';
+  reauth.value = false;
   try {
     await createPasskey(label.value);
     message.value = 'Passkey créée.';
     label.value = '';
     await load();
   } catch (err) {
+    reauth.value = isReauthRequired(err);
     error.value = passkeyErrorMessage(err) || 'Création annulée.';
   } finally {
     busy.value = false;

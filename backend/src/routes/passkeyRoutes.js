@@ -5,11 +5,13 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse
 } from '@simplewebauthn/server';
+import { auditRequest } from '../events/audit.js';
 import { CHALLENGE_TTL_SECONDS } from '../models/WebauthnChallenge.js';
 import { createPasskeyConfig } from '../services/passkeyConfig.js';
 import { createMongoPasskeyStores } from '../services/passkeyStores.js';
 import {
   SESSION_COOKIE_NAME,
+  buildProblemDetail,
   getSessionCookieOptions,
   requireSession,
   sendProblem as problem,
@@ -25,6 +27,9 @@ const CREDENTIAL_ID_RE = /^[A-Za-z0-9_-]{16,1023}$/;
 const KNOWN_TRANSPORTS = new Set(['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb']);
 const LABEL_MAX = 64;
 const DEFAULT_LABEL = 'Passkey';
+// Ajouter un moyen de connexion exige une connexion récente : un cookie volé ne suffit pas.
+export const REAUTH_WINDOW_MS = 10 * 60_000;
+export const REAUTH_REQUIRED = 'REAUTH_REQUIRED';
 
 function ceremonyCookieOptions() {
   const { secure } = getSessionCookieOptions();
@@ -85,9 +90,32 @@ export function createPasskeyRouter(deps = {}) {
   const config = deps.config || createPasskeyConfig();
   const stores = deps.stores || createMongoPasskeyStores();
   const now = deps.now || (() => new Date());
+  const audit = deps.auditRequest || auditRequest;
   const optionsLimiter = deps.optionsLimiter || deps.authLimiter || createRateLimiter({ windowMs: 15 * 60_000, max: 200 });
   const verifyLimiter = deps.verifyLimiter || deps.authLimiter || createRateLimiter({ windowMs: 15 * 60_000, max: 30 });
   const router = Router();
+
+  const recordAudit = async (req, action, passkeyId) => {
+    try {
+      await audit(req, action, { target: { type: 'passkey', id: String(passkeyId), cinemaSlug: null } });
+    } catch (err) {
+      console.error(`[Audit] ${action} could not be recorded:`, err.message);
+    }
+  };
+
+  const requireRecentLogin = (req, res, next) => {
+    const authAt = req.sessionUser?.authAt;
+    if (!Number.isFinite(authAt) || now().getTime() - authAt > REAUTH_WINDOW_MS) {
+      return res
+        .status(403)
+        .type('application/problem+json')
+        .json({
+          ...buildProblemDetail(403, 'Forbidden', 'Pour ajouter une passkey, reconnectez-vous d\'abord (sécurité).'),
+          code: REAUTH_REQUIRED
+        });
+    }
+    return next();
+  };
 
   router.use((req, res, next) => {
     if (req.plane === 'admin') {
@@ -97,7 +125,7 @@ export function createPasskeyRouter(deps = {}) {
     return next();
   });
 
-  router.post('/register/options', optionsLimiter, requireSession, async (req, res, next) => {
+  router.post('/register/options', optionsLimiter, requireSession, requireRecentLogin, async (req, res, next) => {
     try {
       const userId = req.sessionUser.id;
       const user = await stores.users.findById(userId);
@@ -115,7 +143,7 @@ export function createPasskeyRouter(deps = {}) {
         timeout: CEREMONY_TIMEOUT_MS,
         attestationType: 'none',
         excludeCredentials: existing.map((c) => ({ id: c._id, transports: c.transports })),
-        authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
         extensions: { credProps: true }
       });
       const ceremonyId = await stores.challenges.save({ type: 'registration', challenge: options.challenge, userId });
@@ -126,7 +154,7 @@ export function createPasskeyRouter(deps = {}) {
     }
   });
 
-  router.post('/register', verifyLimiter, requireSession, async (req, res, next) => {
+  router.post('/register', verifyLimiter, requireSession, requireRecentLogin, async (req, res, next) => {
     try {
       const userId = req.sessionUser.id;
       const ceremonyId = takeCeremonyId(req, res);
@@ -150,7 +178,7 @@ export function createPasskeyRouter(deps = {}) {
           expectedChallenge: pending.challenge,
           expectedOrigin: origin,
           expectedRPID: config.rpId,
-          requireUserVerification: false
+          requireUserVerification: true
         });
       } catch {
         return problem(res, 400, 'Bad Request', 'La passkey n\'a pas pu être vérifiée.');
@@ -176,6 +204,7 @@ export function createPasskeyRouter(deps = {}) {
         createdAt: now(),
         lastUsedAt: null
       });
+      await recordAudit(req, 'PASSKEY_REGISTER', info.credential.id);
       return res.json({ success: true });
     } catch (err) {
       if (err?.code === 11000) {
@@ -190,7 +219,7 @@ export function createPasskeyRouter(deps = {}) {
       const options = await generateAuthenticationOptions({
         rpID: config.rpId,
         timeout: CEREMONY_TIMEOUT_MS,
-        userVerification: 'preferred'
+        userVerification: 'required'
       });
       const ceremonyId = await stores.challenges.save({ type: 'authentication', challenge: options.challenge });
       res.cookie(CEREMONY_COOKIE_NAME, ceremonyId, ceremonyCookieOptions());
@@ -236,7 +265,7 @@ export function createPasskeyRouter(deps = {}) {
             counter: stored.counter ?? 0,
             transports: stored.transports ?? []
           },
-          requireUserVerification: false
+          requireUserVerification: true
         });
       } catch {
         return refuse();
@@ -274,18 +303,19 @@ export function createPasskeyRouter(deps = {}) {
         return problem(res, 400, 'Bad Request', 'Identifiant de passkey invalide.');
       }
       const stored = await stores.credentials.findById(id);
-      if (!stored) {
+      // 404 aussi pour la passkey d'un autre compte : on ne confirme pas son existence.
+      if (!stored || stored.userId !== req.sessionUser.id) {
         return problem(res, 404, 'Not Found', 'Passkey introuvable.');
-      }
-      if (stored.userId !== req.sessionUser.id) {
-        return problem(res, 403, 'Forbidden', 'Cette passkey ne vous appartient pas.');
       }
       const user = await stores.users.findById(req.sessionUser.id);
       const hasFallback = Boolean(user?.passwordHash || user?.googleId);
-      if (!hasFallback && await stores.credentials.countByUser(req.sessionUser.id) <= 1) {
+      await stores.credentials.remove(id);
+      // Vérifié après la suppression : deux suppressions simultanées ne peuvent pas retirer les deux dernières.
+      if (!hasFallback && await stores.credentials.countByUser(req.sessionUser.id) === 0) {
+        await stores.credentials.create(stored);
         return problem(res, 409, 'Conflict', 'Impossible de supprimer votre dernière passkey : aucun autre moyen de connexion.');
       }
-      await stores.credentials.remove(id);
+      await recordAudit(req, 'PASSKEY_DELETE', id);
       return res.status(204).end();
     } catch (err) {
       return next(err);

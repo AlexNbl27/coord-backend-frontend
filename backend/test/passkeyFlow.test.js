@@ -72,19 +72,21 @@ const PASSKEY_ONLY = { _id: 'u-nopwd', email: 'nopwd@cineslot.test', name: 'Sans
 
 async function withApp(fn, { plane = 'public', limiters = null } = {}) {
   const memory = createMemoryStores([PATIENT, OTHER, PASSKEY_ONLY]);
+  memory.audits = [];
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
   app.use((req, _res, next) => {
     req.plane = plane;
     const claims = verifySessionToken(req.cookies?.[SESSION_COOKIE_NAME]);
-    req.sessionUser = claims ? { id: claims.id, name: claims.name, email: claims.email } : null;
+    req.sessionUser = claims ? { id: claims.id, name: claims.name, email: claims.email, authAt: claims.authAt } : null;
     next();
   });
   app.get('/api/me', (req, res) => (req.sessionUser ? res.json(req.sessionUser) : res.status(401).end()));
   app.use('/api/session/passkeys', createPasskeyRouter({
     config: createPasskeyConfig({}),
     stores: memory.stores,
+    auditRequest: async (req, action, details) => { memory.audits.push({ actor: req.sessionUser.id, action, target: details.target }); },
     ...(limiters ?? { authLimiter: (_req, _res, next) => next() })
   }));
   const server = http.createServer(app);
@@ -224,7 +226,7 @@ test('only the owner can delete a passkey, a deleted passkey cannot log in', asy
     const { browser: patient } = await register(base, PATIENT, authenticator);
     const path = `/api/session/passkeys/${authenticator.id}`;
 
-    assert.equal((await browser(base, OTHER).del(path)).status, 403);
+    assert.equal((await browser(base, OTHER).del(path)).status, 404, 'no hint that the passkey exists');
     assert.equal((await patient.del(path)).status, 204);
     assert.equal((await patient.del(path)).status, 404);
     assert.equal((await login(base, authenticator)).result.status, 401);
@@ -295,5 +297,77 @@ test('options and login have separate rate limits', async () => {
       optionsLimiter: createRateLimiter({ windowMs: 60_000, max: 3 }),
       verifyLimiter: createRateLimiter({ windowMs: 60_000, max: 3 })
     }
+  });
+});
+
+// Signe un cookie de session comme s'il avait été ouvert il y a `ageMs`.
+function sessionOpenedAgo(user, ageMs) {
+  const realNow = Date.now;
+  Date.now = () => realNow() - ageMs;
+  try {
+    return signSessionToken(user);
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+test('adding a passkey requires a recent login: an old or stolen session cookie is not enough', async () => {
+  await withApp(async ({ base, memory }) => {
+    const stale = browser(base);
+    stale.jar.set(SESSION_COOKIE_NAME, sessionOpenedAgo(PATIENT, 11 * 60_000));
+    const options = await stale.post('/api/session/passkeys/register/options');
+    assert.equal(options.status, 403);
+    assert.equal(options.body.code, 'REAUTH_REQUIRED');
+    const register = await stale.post('/api/session/passkeys/register', { credential: {} });
+    assert.equal(register.status, 403);
+    assert.equal(memory.credentials.size, 0);
+
+    const fresh = browser(base);
+    fresh.jar.set(SESSION_COOKIE_NAME, sessionOpenedAgo(PATIENT, 9 * 60_000));
+    assert.equal((await fresh.post('/api/session/passkeys/register/options')).status, 200);
+  });
+});
+
+test('user verification is required to register and to log in', async () => {
+  await withApp(async ({ base, memory }) => {
+    const noPin = new SoftAuthenticator({ userVerified: false });
+    const { options, result } = await register(base, PATIENT, noPin);
+    assert.equal(options.authenticatorSelection.userVerification, 'required');
+    assert.equal(result.status, 400);
+    assert.equal(memory.credentials.size, 0);
+
+    const authenticator = new SoftAuthenticator();
+    assert.equal((await register(base, PATIENT, authenticator)).result.status, 200);
+    authenticator.userVerified = false;
+    const attempt = await login(base, authenticator);
+    assert.equal(attempt.options.userVerification, 'required');
+    assert.equal(attempt.result.status, 401);
+  });
+});
+
+test('registering and deleting a passkey are audited', async () => {
+  await withApp(async ({ base, memory }) => {
+    const authenticator = new SoftAuthenticator();
+    const { browser: patient } = await register(base, PATIENT, authenticator);
+    assert.equal((await patient.del(`/api/session/passkeys/${authenticator.id}`)).status, 204);
+    assert.deepEqual(memory.audits.map((a) => [a.actor, a.action, a.target.type, a.target.id]), [
+      ['u-patient', 'PASSKEY_REGISTER', 'passkey', authenticator.id],
+      ['u-patient', 'PASSKEY_DELETE', 'passkey', authenticator.id]
+    ]);
+  });
+});
+
+test('two simultaneous deletions cannot remove the last two passkeys of an account without fallback', async () => {
+  await withApp(async ({ base, memory }) => {
+    const first = new SoftAuthenticator();
+    const second = new SoftAuthenticator();
+    const { browser: user } = await register(base, PASSKEY_ONLY, first);
+    await register(base, PASSKEY_ONLY, second);
+    const results = await Promise.all([
+      user.del(`/api/session/passkeys/${first.id}`),
+      user.del(`/api/session/passkeys/${second.id}`)
+    ]);
+    assert.ok(results.some((r) => r.status === 409), results.map((r) => r.status).join(','));
+    assert.ok([...memory.credentials.values()].some((c) => c.userId === PASSKEY_ONLY._id));
   });
 });

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import { Passkey } from '../models/Passkey.js';
 import { User } from '../models/User.js';
 import { sendPasswordResetEmail } from '../services/mailService.js';
 import {
@@ -40,6 +41,7 @@ function openSession(res, user) {
  */
 export function createSessionRouter(deps = {}) {
   const users = deps.users || User;
+  const passkeys = deps.passkeys || Passkey;
   const sendResetEmail = deps.sendPasswordResetEmail || sendPasswordResetEmail;
   const router = Router();
   const authLimiter = deps.authLimiter || createRateLimiter({ windowMs: 15 * 60_000, max: 20 });
@@ -170,7 +172,8 @@ export function createSessionRouter(deps = {}) {
   /**
    * POST /api/session/reset-password
    * Sets a new password from a single-use reset token.
-   * Revokes every session opened before the reset (sessionVersion).
+   * Revokes every session opened before the reset (sessionVersion) and deletes the account's passkeys:
+   * a passkey added from a stolen session must not survive the reset.
    */
   router.post('/reset-password', authLimiter, async (req, res, next) => {
     try {
@@ -193,6 +196,7 @@ export function createSessionRouter(deps = {}) {
       if (!user) {
         return problem(res, 400, 'Bad Request', 'Lien invalide ou expiré.');
       }
+      await passkeys.deleteMany({ userId: String(user._id) });
       return res.status(204).end();
     } catch (err) {
       return next(err);
