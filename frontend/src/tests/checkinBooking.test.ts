@@ -46,6 +46,27 @@ describe('CheckinBookingView', () => {
     vi.useRealTimers();
   });
 
+  it("profil du personnel indisponible : bouton Réessayer, puis l'action apparaît", async () => {
+    post.mockResolvedValueOnce({ data: groupBooking() });
+    await useCheckinStore().lookup(ENTRY_CODE);
+    get.mockRejectedValueOnce(new Error('Network Error'));
+    render(CheckinBookingView);
+    const retry = await screen.findByRole('button', { name: 'Réessayer' });
+    get.mockResolvedValueOnce({ data: staff('CINEMA_ADMIN') });
+    await userEvent.click(retry);
+    await screen.findByText(/Léo Garcia/);
+    expect(screen.queryByRole('button', { name: 'Réessayer' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Valider l'entrée/ })).toBeTruthy();
+  });
+
+  it('la déconnexion efface le billet et le profil du personnel', async () => {
+    await open('CINEMA_ADMIN');
+    useCheckinStore().signOut();
+    expect(useCheckinStore().booking).toBeNull();
+    expect(useCheckinStore().me).toBeNull();
+    expect(useCheckinStore().problem).toBeNull();
+  });
+
   it('affiche le billet sans son identifiant', async () => {
     const { container } = await open('CINEMA_ADMIN');
     expect(screen.getByRole('heading', { name: 'Hugo Martin' })).toBeTruthy();
@@ -126,7 +147,7 @@ describe('CheckinBookingView', () => {
     expect(screen.getByRole('button', { name: /Valider l'entrée/ })).toBeTruthy();
   });
 
-  it('409 too-early : titre et heure d’ouverture', async () => {
+  it("409 too-early : titre et heure d'ouverture", async () => {
     const alert = await failEntry(409, '/errors/too-early', 'Les portes ne sont pas encore ouvertes.', 'Possible à partir de 20 h 00.');
     expect(alert.textContent).toContain('Possible à partir de 20 h 00.');
     expect(screen.getByRole('button', { name: /Valider l'entrée/ })).toBeTruthy();

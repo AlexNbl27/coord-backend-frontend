@@ -92,6 +92,15 @@
           {{ actionLabel }}
         </button>
         <button
+          v-if="!checkin.me && checkin.problem"
+          type="button"
+          :disabled="checkin.pending"
+          class="flex-1 px-4 py-3 rounded-md bg-accent-gold text-cinema-dark font-bold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          @click="checkin.loadMe()"
+        >
+          Réessayer
+        </button>
+        <button
           type="button"
           :disabled="checkin.pending"
           class="flex-1 px-4 py-3 rounded-md bg-cinema-darker border border-cinema-border text-cinema-text font-semibold text-sm cursor-pointer hover:border-accent-gold/50 disabled:opacity-50 disabled:cursor-not-allowed"

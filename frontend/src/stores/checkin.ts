@@ -66,6 +66,7 @@ export const useCheckinStore = defineStore('checkin', () => {
     try {
       const { data } = await apiClient.get<CheckinMe>('/api/checkin/me', CHECKIN_REQUEST);
       me.value = data;
+      clearProblem();
     } catch (err) {
       me.value = null;
       fail(err);
@@ -158,6 +159,14 @@ export const useCheckinStore = defineStore('checkin', () => {
     clearProblem();
   }
 
+  function signOut() {
+    reset();
+    stopTicker();
+    retrySeconds.value = 0;
+    problem.value = null;
+    me.value = null;
+  }
+
   return {
     me,
     booking,
@@ -173,5 +182,6 @@ export const useCheckinStore = defineStore('checkin', () => {
     requestValidation,
     clearProblem,
     reset,
+    signOut,
   };
 });
