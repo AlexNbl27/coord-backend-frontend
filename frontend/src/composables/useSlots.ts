@@ -61,6 +61,8 @@ export interface BookingView {
   tickets?: TicketLine[];
   totalQuantity?: number;
   totalAmount?: number;
+  entryCode?: string | null;
+  entries?: { total: number; used: number };
   availableSeats?: number;
   capacity?: number;
 }

@@ -3,6 +3,7 @@ import { apiClient } from "../services/apiClient";
 import { offlineQueue } from "../services/offlineQueue";
 import { useConnectionStore } from "../stores/connection";
 import { currentHostContext, isValidSlug, tenantUrl } from "../services/tenant";
+import { readProblem, type Problem } from "../services/problem";
 
 export interface UserBooking {
   bookingId: string;
@@ -19,7 +20,11 @@ export interface UserBooking {
   totalQuantity?: number;
   totalAmount?: number;
   status: 'ACTIVE' | 'CANCELLED' | 'PENDING_SYNC' | 'CANCELLED_PENDING_SYNC';
+  entryCode?: string | null;
+  entries?: { total: number; used: number };
 }
+
+export type CancellationReason = 'CHANGE_OF_PLANS' | 'WRONG_SHOWTIME' | 'WRONG_SEATS' | 'DUPLICATE' | 'OTHER';
 
 const STORAGE_KEY = "cineslot_my_bookings";
 const SESSION_DURATION_MS = 2.5 * 60 * 60 * 1000; // +2h30
@@ -86,7 +91,10 @@ function loadInitialBookings(): UserBooking[] {
 
 function persistBookings() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings.value));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(bookings.value, (key, value) => (key === "entryCode" ? undefined : value)),
+    );
   } catch (e) {
     console.error("Erreur sauvegarde réservations:", e);
   }
@@ -124,6 +132,18 @@ offlineQueue.registerCallbacks(
   },
 );
 
+function cinemaUrl(cinemaSlug: string | undefined, path: string) {
+  return cinemaSlug && currentHostContext().plane === 'public' && isValidSlug(cinemaSlug) ? tenantUrl(cinemaSlug, path) : path;
+}
+
+async function loadMyBookings() {
+  const { data } = await apiClient.get<{ bookings: UserBooking[] }>('/api/my-bookings', {
+    withCredentials: true,
+    skipOfflineTrigger: true,
+  });
+  return data?.bookings;
+}
+
 export function clearLocalBookings() {
   bookings.value = [];
   try {
@@ -151,6 +171,8 @@ export function useReservations() {
     tickets?: Array<{ category: string; label?: string; unitPrice?: number; quantity: number }>;
     totalQuantity?: number;
     totalAmount?: number;
+    entryCode?: string | null;
+    entries?: { total: number; used: number };
     status?: 'ACTIVE' | 'PENDING_SYNC';
   }) => {
     const seat = item.seat || generateSeat(item.slotId, item.bookingId, item.totalQuantity || 1);
@@ -176,11 +198,7 @@ export function useReservations() {
 
   const cancelBooking = async (slotId: string, cinemaSlug?: string): Promise<boolean> => {
     try {
-      const useCrossOrigin = Boolean(cinemaSlug && currentHostContext().plane === 'public' && isValidSlug(cinemaSlug));
-      const cancelUrl = useCrossOrigin
-        ? tenantUrl(cinemaSlug!, `/api/slots/${slotId}/reservations`)
-        : `/api/slots/${slotId}/reservations`;
-      await apiClient.delete(cancelUrl, {
+      await apiClient.delete(cinemaUrl(cinemaSlug, `/api/slots/${slotId}/reservations`), {
         withCredentials: true,
       });
       const target = bookings.value.find((b) => b.slotId === slotId);
@@ -284,6 +302,7 @@ export function useReservations() {
     const target = bookings.value.find((b) => b.bookingId === bookingId);
     if (target && target.status !== 'CANCELLED') {
       target.status = 'CANCELLED';
+      delete target.entryCode;
       persistBookings();
     }
   };
@@ -314,17 +333,59 @@ export function useReservations() {
 
   const fetchAllCinemasBookings = async () => {
     try {
-      const response = await apiClient.get<{ bookings: UserBooking[] }>('/api/my-bookings', {
-        withCredentials: true,
-        skipOfflineTrigger: true,
-      });
-      if (Array.isArray(response.data?.bookings)) {
-        bookings.value = response.data.bookings;
+      const list = await loadMyBookings();
+      if (Array.isArray(list)) {
+        bookings.value = list;
       }
     } catch (err: any) {
       if (err?.response?.status === 401 || err?.response?.status === 403) {
         clearLocalBookings();
       }
+    }
+  };
+
+  const refreshFromServer = async () => {
+    try {
+      const fromServer = new Map(((await loadMyBookings()) ?? []).map((b) => [b.bookingId, b]));
+      bookings.value.forEach((b) => {
+        const server = fromServer.get(b.bookingId);
+        if (!server) return;
+        if (server.status === 'CANCELLED') b.status = 'CANCELLED';
+        if (server.entries) {
+          b.entries = server.entries;
+          b.entryCode = server.entryCode;
+        }
+        if (b.status === 'CANCELLED') delete b.entryCode;
+      });
+      persistBookings();
+    } catch (err) {
+      console.warn("[useReservations] Codes d'entrée non rafraîchis :", err);
+    }
+  };
+
+  const cancelWithReason = async (
+    booking: UserBooking,
+    reason: CancellationReason,
+    comment?: string,
+  ): Promise<Problem | null> => {
+    const url = cinemaUrl(booking.cinemaSlug, `/api/bookings/${encodeURIComponent(booking.bookingId)}/cancellation`);
+    try {
+      await apiClient.post(url, { reason, comment }, {
+        withCredentials: true,
+        skipOfflineTrigger: true,
+        headers: { Accept: 'application/json, application/problem+json' },
+      });
+      markBookingCancelled(booking.bookingId);
+      return null;
+    } catch (err) {
+      const problem = readProblem(err);
+      if (problem.status === 0) {
+        await cancelBooking(booking.slotId, booking.cinemaSlug);
+        return null;
+      }
+      if (problem.type === '/errors/already-cancelled') markBookingCancelled(booking.bookingId);
+      if (problem.type === '/errors/already-used') await refreshFromServer();
+      return problem;
     }
   };
 
@@ -344,6 +405,8 @@ export function useReservations() {
     markBookingCancelled,
     syncBookingsWithServer,
     fetchAllCinemasBookings,
+    refreshFromServer,
+    cancelWithReason,
     downloadCalendarFile,
     openGoogleCalendar,
   };
