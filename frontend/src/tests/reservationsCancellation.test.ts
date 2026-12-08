@@ -68,12 +68,14 @@ describe('ReservationsView · annulation avec motif', () => {
     expect(bookings.value[0].status).toBe('CANCELLED');
   });
 
-  it('hors ligne : retombe sur la file d’annulation différée', async () => {
+  it("hors ligne : rien n'est annulé, le motif n'est pas perdu et on propose de réessayer", async () => {
     const { bookings, cancelWithReason } = useReservations();
     bookings.value = [myBooking()];
     post.mockRejectedValueOnce(new Error('Network Error'));
-    del.mockRejectedValueOnce(new Error('Network Error'));
-    expect(await cancelWithReason(bookings.value[0], 'OTHER')).toBeNull();
-    expect(bookings.value[0].status).toBe('CANCELLED_PENDING_SYNC');
+    const problem = await cancelWithReason(bookings.value[0], 'OTHER');
+    expect(problem?.status).toBe(0);
+    expect(problem?.title).toContain('réessayez');
+    expect(del).not.toHaveBeenCalled();
+    expect(bookings.value[0].status).toBe('ACTIVE');
   });
 });

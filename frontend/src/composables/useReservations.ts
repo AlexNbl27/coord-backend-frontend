@@ -5,6 +5,8 @@ import { useConnectionStore } from "../stores/connection";
 import { currentHostContext, isValidSlug, tenantUrl } from "../services/tenant";
 import { readProblem, type Problem } from "../services/problem";
 
+const CANCELLATION_TIMEOUT_MS = 10_000;
+
 export interface UserBooking {
   bookingId: string;
   slotId: string;
@@ -373,6 +375,7 @@ export function useReservations() {
       await apiClient.post(url, { reason, comment }, {
         withCredentials: true,
         skipOfflineTrigger: true,
+        timeout: CANCELLATION_TIMEOUT_MS,
         headers: { Accept: 'application/json, application/problem+json' },
       });
       markBookingCancelled(booking.bookingId);
@@ -380,8 +383,7 @@ export function useReservations() {
     } catch (err) {
       const problem = readProblem(err);
       if (problem.status === 0) {
-        await cancelBooking(booking.slotId, booking.cinemaSlug);
-        return null;
+        return { ...problem, title: "L'annulation n'a pas été envoyée. Vérifiez votre connexion puis réessayez." };
       }
       if (problem.type === '/errors/already-cancelled') markBookingCancelled(booking.bookingId);
       if (problem.type === '/errors/already-used') await refreshFromServer();
