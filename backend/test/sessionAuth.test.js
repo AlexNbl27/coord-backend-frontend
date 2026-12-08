@@ -164,6 +164,27 @@ test('sessionRoutes: forgot/reset password flow', async () => {
   });
 });
 
+test('sessionRoutes: reset keeps the link usable when passkeys cannot be deleted', async () => {
+  const users = createUserStore();
+  const mails = [];
+  let failures = 1;
+  const passkeys = {
+    deleteMany: async () => {
+      if (failures-- > 0) throw new Error('not authorized on passkeys');
+      return { deletedCount: 1 };
+    }
+  };
+  await withServer(createTestApp(users, mails, { passkeys }), async ({ post }) => {
+    await post('/register', { email: 'ada@cineslot.test', name: 'Ada', password: 'ancien-mdp-12' });
+    await post('/forgot-password', { email: 'ada@cineslot.test' });
+    await flush();
+    const token = new URL(mails[0].link).searchParams.get('token');
+    assert.equal((await post('/reset-password', { token, password: 'nouveau-mdp-12' })).status, 500);
+    assert.equal((await post('/login', { email: 'ada@cineslot.test', password: 'ancien-mdp-12' })).status, 200, 'password unchanged');
+    assert.equal((await post('/reset-password', { token, password: 'nouveau-mdp-12' })).status, 204, 'link still usable');
+  });
+});
+
 test('sessionRoutes: login is rate limited per email, not only per IP', async () => {
   const users = createUserStore();
   // null = the router's real limiter (10 attempts per email per 15 min).
