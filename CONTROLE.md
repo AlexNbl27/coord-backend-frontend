@@ -51,12 +51,22 @@ Contrats : `docs/openapi/checkin.openapi.json` (Prism 4010), `docs/openapi/ticke
 ### 3.1 Lint des contrats
 
 ```
-npx @redocly/cli lint docs/openapi/checkin.openapi.json
-Woohoo! Your API description is valid. 🎉
-You have 1 warning.
+npx @redocly/cli lint docs/openapi/<contrat>.openapi.json
 ```
 
-0 erreur. Le seul warning (`no-server-example.com`) porte sur l'URL `http://{cinema}.cineslot.localhost:3001` : elle est voulue, c'est l'hôte de développement de chaque cinéma.
+| Contrat | Erreurs | Warnings |
+|---|---|---|
+| `checkin.openapi.json` | 0 | 1 `no-server-example.com` |
+| `bookings.openapi.json` | 0 | 2 `no-server-example.com` |
+| `ticketing-partner.openapi.json` | 0 | 0 |
+
+Les 3 warnings `no-server-example.com` sont voulus : Redocly refuse toute URL de serveur en `localhost`, alors que ces URL sont les hôtes de développement du projet (le front et le back tournent sous `*.cineslot.localhost`).
+
+- `checkin` : `http://{cinema}.cineslot.localhost:3001`, l'hôte de chaque cinéma, où se fait le contrôle.
+- `bookings`, serveur global : `http://cineslot.localhost:3001`, le portail principal, qui sert `GET /api/my-bookings` pour tous les cinémas.
+- `bookings`, route `POST /api/bookings/{id}/cancellation` : `http://{cinema}.cineslot.localhost:3001`. L'annulation se fait sur l'hôte du cinéma qui possède la réservation, d'où ce serveur propre à la route.
+
+`ticketing-partner` n'a aucun warning, car son serveur est `https://partner.cineslot.test` : c'est une API fictive, qui n'est pas exécutée.
 
 ### 3.2 Preuves curl contre Prism (F1 à F24)
 
@@ -83,7 +93,7 @@ Script : `tests/checkin-contract.sh` (et `.ps1`). Sortie complète, en-têtes co
 | F20 | entries `code=409, example=tooEarly` | `tooEarly` | 409 `too-early` + `detail` |
 | F21 | entries `code=410, example=cancelled` / `expired` | `cancelled` / `expired` | 410 `cancelled` + `detail` / 410 `expired` |
 | F21 | validation-requests `code=410, example=cancelled` | `cancelled` | 410 `cancelled` |
-| F24 | contrat `bookings` (4012) : annulation, `alreadyUsed`, motif hors liste | 200 / 409 / 400 | à relancer une fois `bookings.openapi.json` (Dev 3) fusionné : le script saute F24 tant que le port 4012 ne répond pas |
+| F24 | contrat `bookings` (4012) : annulation, `alreadyUsed`, motif hors liste | 200 / 409 / 400 | 200 `CANCELLED` / 409 `already-used` / 400, `sl-violations` `enum` sur `reason` |
 
 Prism accepte `Accept: application/json, application/problem+json` avec `Prefer: code=409` : il renvoie bien `application/problem+json`.
 
