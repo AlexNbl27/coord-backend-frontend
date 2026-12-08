@@ -235,7 +235,7 @@
             "properties": {
               "total": { "type": "integer", "minimum": 1, "description": "totalQuantity de la commande" },
               "used": { "type": "integer", "minimum": 0 },
-              "doorsOpenAt": { "type": "string", "format": "date-time", "description": "startsAt − 30 min" }
+              "doorsOpenAt": { "type": ["string", "null"], "format": "date-time", "description": "startsAt − 30 min (null si la séance n'a pas de date lisible)" }
             }
           },
           "requiresManagerCheck": {
