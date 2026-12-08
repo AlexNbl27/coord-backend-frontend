@@ -16,6 +16,7 @@ const userSchema = new mongoose.Schema({
   resetTokenExpires: { type: Date, default: undefined },
   // sha256 of the pending Google relay token id, consumed once by /api/session/google/complete
   oauthHandoffJti: { type: String, default: undefined },
+  webauthnUserId: { type: String, default: undefined, unique: true, sparse: true },
   createdAt: { type: Date, default: Date.now }
 }, {
   collection: 'users',

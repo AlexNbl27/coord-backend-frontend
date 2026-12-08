@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { apiClient } from '../services/apiClient';
 import { currentHostContext } from '../services/tenant';
 import { clearLocalBookings } from './useReservations';
+import { loginWithPasskey, passkeyErrorMessage } from '../services/passkeys';
 
 export type UserRole = 'SUPER_ADMIN' | 'CINEMA_ADMIN' | 'SPECTATOR';
 
@@ -79,6 +80,15 @@ export function useSession() {
     }
   };
 
+  const passkeyLogin = async (conditional = false): Promise<string | null> => {
+    try {
+      currentUser.value = await loginWithPasskey(conditional);
+      return null;
+    } catch (err) {
+      return passkeyErrorMessage(err, { conditional });
+    }
+  };
+
   const setupMfa = async (): Promise<{ secret: string; otpauthUri: string } | string> => {
     try {
       const response = await apiClient.post<{ secret: string; otpauthUri: string }>('/api/admin/session/mfa/setup', {}, REQUEST_OPTIONS);
@@ -149,6 +159,7 @@ export function useSession() {
     mfaVerifiedAt,
     initSession,
     login,
+    passkeyLogin,
     setupMfa,
     verifyMfa,
     register,

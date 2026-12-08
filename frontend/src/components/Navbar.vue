@@ -57,7 +57,14 @@
           </button>
 
           <div v-if="currentUser" class="hidden md:flex items-center gap-2.5 pl-2 border-l border-cinema-border/40">
-            <span class="text-cinema-text text-xs font-medium truncate max-w-[9rem]" :title="currentUser.name">{{ currentUser.name }}</span>
+            <router-link
+              v-if="!isAdminPlane"
+              to="/profil"
+              class="text-cinema-text hover:text-accent-gold text-xs font-medium truncate max-w-[9rem]"
+              active-class="text-accent-gold"
+              :title="`Mon profil (${currentUser.name})`"
+            >{{ currentUser.name }}</router-link>
+            <span v-else class="text-cinema-text text-xs font-medium truncate max-w-[9rem]" :title="currentUser.name">{{ currentUser.name }}</span>
             <button
               type="button"
               class="px-3 py-1.5 rounded-xl bg-transparent hover:bg-cinema-card border border-cinema-border/60 text-cinema-textMuted hover:text-white text-xs font-medium cursor-pointer whitespace-nowrap transition-colors"
@@ -116,7 +123,13 @@
             </template>
             <div class="pt-3 border-t border-cinema-border/30 flex items-center justify-between gap-2">
               <template v-if="currentUser">
-                <span class="text-xs text-cinema-text truncate">{{ currentUser.name }}</span>
+                <router-link
+                  v-if="!isAdminPlane"
+                  to="/profil"
+                  class="text-xs text-cinema-text hover:text-accent-gold truncate"
+                  @click="mobileMenuOpen = false"
+                >{{ currentUser.name }} · Mon profil</router-link>
+                <span v-else class="text-xs text-cinema-text truncate">{{ currentUser.name }}</span>
                 <button
                   type="button"
                   @click="() => { handleLogout(); mobileMenuOpen = false; }"

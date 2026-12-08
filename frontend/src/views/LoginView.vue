@@ -50,7 +50,7 @@
       <form v-else class="space-y-4" novalidate @submit.prevent="submit">
         <div>
           <label for="auth-email" class="block text-sm font-medium text-cinema-text mb-1">Email</label>
-          <input id="auth-email" v-model.trim="email" type="email" autocomplete="email" required class="input" />
+          <input id="auth-email" v-model.trim="email" type="email" :autocomplete="passkeyMode ? 'username webauthn' : 'email'" required class="input" />
         </div>
 
         <div v-if="mode === 'register'">
@@ -79,6 +79,13 @@
         </button>
       </form>
 
+      <template v-if="passkeyMode && passkeyAvailable">
+        <p class="my-4 text-center text-xs text-cinema-textMuted">ou</p>
+        <button type="button" class="btn btn-outline w-full" :disabled="pending" @click="submitPasskey">
+          Se connecter avec une passkey
+        </button>
+      </template>
+
       <template v-if="!isAdminPlane && googleEnabled && mode !== 'forgot'">
         <p class="my-4 text-center text-xs text-cinema-textMuted">ou</p>
         <a :href="googleUrl" class="btn btn-outline w-full text-center">Continuer avec Google</a>
@@ -100,9 +107,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSession } from '../composables/useSession';
+import { cancelPendingPasskey, conditionalLoginAvailable, passkeysSupported } from '../services/passkeys';
 
 type Mode = 'login' | 'register' | 'forgot' | 'mfa';
 
@@ -124,6 +132,7 @@ const router = useRouter();
 const {
   currentUser,
   login,
+  passkeyLogin,
   register,
   forgotPassword,
   setupMfa,
@@ -163,6 +172,47 @@ const redirectTarget = () => {
   const target = route.query.redirect;
   return typeof target === 'string' && target.startsWith('/') && !target.startsWith('//') ? target : '/';
 };
+
+const passkeyMode = computed(() => !isAdminPlane && mode.value === 'login');
+const passkeyAvailable = passkeysSupported();
+let unmounted = false;
+
+const submitPasskey = async () => {
+  error.value = '';
+  notice.value = '';
+  pending.value = true;
+  try {
+    const failure = await passkeyLogin(false);
+    if (failure === null) {
+      await router.replace(redirectTarget());
+    } else if (failure) {
+      error.value = failure;
+    }
+  } finally {
+    pending.value = false;
+  }
+};
+
+async function startConditional() {
+  if (!passkeyMode.value || currentUser.value || !(await conditionalLoginAvailable())) return;
+  const failure = await passkeyLogin(true);
+  if (unmounted) return;
+  if (failure === null) {
+    await router.replace(redirectTarget());
+  } else if (failure && passkeyMode.value) {
+    error.value = failure;
+  }
+}
+
+watch(passkeyMode, (enabled) => {
+  if (enabled) void startConditional();
+  else cancelPendingPasskey();
+});
+
+onBeforeUnmount(() => {
+  unmounted = true;
+  cancelPendingPasskey();
+});
 
 const googleUrl = computed(() => `/api/session/google?redirect=${encodeURIComponent(redirectTarget())}`);
 
@@ -216,6 +266,7 @@ async function startMfaStep() {
 // Already signed in on the admin portal (reload, or step-up asked by the router): only the TOTP is missing.
 onMounted(async () => {
   await initSession();
+  void startConditional();
   if (isAdminPlane && currentUser?.value && (mfaVerifiedAt?.value === null || route.query.mfa === '1')) {
     await startMfaStep();
   }

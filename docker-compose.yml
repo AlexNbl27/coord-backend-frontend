@@ -47,6 +47,8 @@ services:
       - SMS_GATEWAY_URL=http://sms-passerelle:8090/sms
       - SMTP_URL=${SMTP_URL:-smtp://mailpit:1025}
       - APP_URL=${APP_URL:-http://cineslot.localhost:3001}
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-cineslot.localhost}
+      - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:-http://cineslot.localhost:3001,http://*.cineslot.localhost:3001,http://cineslot.localhost:5173,http://*.cineslot.localhost:5173}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-http://localhost:3001/api/session/google/callback}

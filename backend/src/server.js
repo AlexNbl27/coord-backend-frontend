@@ -11,6 +11,7 @@ import { abRouter } from './routes/abRoutes.js';
 import { publicSlotsRouter, slotRouter } from './routes/slotRoutes.js';
 import { sessionRouter } from './routes/sessionRoutes.js';
 import { googleAuthRouter, googleOAuthRelayHost } from './routes/googleAuthRoutes.js';
+import { passkeyRouter } from './routes/passkeyRoutes.js';
 import { myBookingsRouter, ticketRouter } from './routes/ticketRoutes.js';
 import { cinemaRouter } from './routes/cinemaRoutes.js';
 import { adminSessionRouter } from './routes/adminSessionRoutes.js';
@@ -111,6 +112,7 @@ function createServer() {
   app.use('/api/public-slots', publicSlotsRouter);
   app.use('/api/ab', abRouter);
   app.use('/api/session/google', googleAuthRouter);
+  app.use('/api/session/passkeys', passkeyRouter);
   app.use('/api/session', sessionRouter);
   app.use('/api/bookings', requireTenant, ticketRouter);
   app.use('/api/my-bookings', myBookingsRouter);
