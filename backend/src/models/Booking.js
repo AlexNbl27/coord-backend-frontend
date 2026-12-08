@@ -28,7 +28,22 @@ export const bookingSchema = new mongoose.Schema({
     default: 'CONFIRMED'
   },
   bookedAt: { type: Date, default: Date.now },
-  cancelledAt: { type: Date, default: null }
+  cancelledAt: { type: Date, default: null },
+  entryCodeHash: { type: String },
+  entryCodeVersion: { type: Number, default: 0 },
+  entriesUsed: { type: Number, default: 0, min: 0 },
+  entryKeys: {
+    type: [new mongoose.Schema({ key: { type: String, required: true }, at: { type: Date, required: true } }, { _id: false })],
+    default: [],
+    select: false
+  },
+  lastEntryAt: { type: Date, default: null },
+  cancellationReason: {
+    type: String,
+    enum: ['CHANGE_OF_PLANS', 'WRONG_SHOWTIME', 'WRONG_SEATS', 'DUPLICATE', 'OTHER'],
+    select: false
+  },
+  cancellationComment: { type: String, maxlength: 500, select: false }
 }, {
   collection: 'bookings',
   versionKey: false
@@ -37,6 +52,7 @@ export const bookingSchema = new mongoose.Schema({
 bookingSchema.index({ ownerId: 1, bookedAt: -1 });
 bookingSchema.index({ slotId: 1, status: 1 });
 bookingSchema.index({ movieId: 1, bookedAt: -1 });
+bookingSchema.index({ entryCodeHash: 1 }, { unique: true, sparse: true });
 bookingSchema.index(
   { slotId: 1, ownerId: 1 },
   { unique: true, partialFilterExpression: { status: 'CONFIRMED' } }

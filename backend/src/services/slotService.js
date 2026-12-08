@@ -10,6 +10,7 @@ import { buildSeatLayout, isValidSeatSelection, pickBestSeats } from '../utils/s
 import { sendProblem } from './sessionService.js';
 import { SSE_BROADCAST_TYPE, isValidSseBroadcast } from './sseMessages.js';
 import { emitReservationEvent } from '../events/reservationEvents.js';
+import { deriveEntryCode, hashEntryCode } from './entryCodeService.js';
 
 const tracer = trace.getTracer('cineslot-api');
 const SMS_GATEWAY_URL = process.env.SMS_GATEWAY_URL || '';
@@ -448,6 +449,7 @@ export async function reserveSlot(slotId, customerId, visitorId, isMeasured, ses
 
       const seat = formatSeatLabel(seats);
       const address = await resolveAddress(tenant?.slug);
+      const entryCode = deriveEntryCode(bookingId, 0);
       try {
         await BookingModel.create({
           _id: bookingId,
@@ -465,7 +467,10 @@ export async function reserveSlot(slotId, customerId, visitorId, isMeasured, ses
           totalQuantity,
           totalAmount,
           status: 'CONFIRMED',
-          bookedAt
+          bookedAt,
+          entryCodeHash: hashEntryCode(entryCode),
+          entryCodeVersion: 0,
+          entriesUsed: 0
         });
       } catch (err) {
         if (err?.code !== 11000) throw err;
@@ -494,6 +499,8 @@ export async function reserveSlot(slotId, customerId, visitorId, isMeasured, ses
         tickets: lines,
         totalQuantity,
         totalAmount,
+        entryCode,
+        entries: { total: totalQuantity, used: 0 },
         availableSeats: winner.availableSeats,
         capacity: winner.capacity
       };
