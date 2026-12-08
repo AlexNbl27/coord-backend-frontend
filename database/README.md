@@ -20,7 +20,7 @@ MongoDB démarre avec authentification (`MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASS
 
 | Compte | Droits |
 |---|---|
-| `cineslotMaster` | `cineslot_master` (cinemas, users, movies, booking_stats, ab_subjects, job_locks en lecture/écriture ; reservation_logs et audit_logs en insert/find seulement) et `cours_db` tant que la migration multitenant n'est pas faite |
+| `cineslotMaster` | `cineslot_master` (cinemas, users, movies, booking_stats, ab_subjects, job_locks, passkeys, webauthn_challenges en lecture/écriture ; reservation_logs et audit_logs en insert/find seulement) et `cours_db` tant que la migration multitenant n'est pas faite |
 | `cineslotTenant` | collections `slots` et `bookings` des BDD `cinema_<slug>` (y compris leur suppression par la purge J+60), aucun droit sur `cineslot_master` |
 | `cineslotPurge` | find/update sur `cineslot_master.cinemas`, insert/find sur les logs, suppression des collections tenant |
 
@@ -35,6 +35,12 @@ docker compose exec mongodb mongosh -u "$MONGO_ROOT_USERNAME" -p "$MONGO_ROOT_PA
 ```
 
 Un volume créé avant l'activation de l'authentification n'exécute pas les scripts d'init : `docker compose down -v` puis `docker compose up -d`.
+
+`00-init-roles.js` ne s'exécute qu'au premier démarrage. Quand il change (par exemple l'ajout de `passkeys` et `webauthn_challenges`), réappliquez-le sur un volume existant, sans perdre de données. Le script est idempotent :
+
+```bash
+docker compose exec mongodb mongosh -u "$MONGO_ROOT_USERNAME" -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin /docker-entrypoint-initdb.d/00-init-roles.js
+```
 
 ## Statistiques de réservation (`booking_stats`)
 

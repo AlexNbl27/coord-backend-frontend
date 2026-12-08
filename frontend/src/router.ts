@@ -79,6 +79,16 @@ const routes = [
     },
   },
   {
+    path: '/profil',
+    name: 'profile',
+    component: () => import('./views/ProfileView.vue'),
+    meta: {
+      title: 'CinéSlot - Mon profil',
+      description: 'Gérez vos passkeys et la sécurité de votre compte',
+      requiresAuth: true,
+    },
+  },
+  {
     path: '/admin/logs',
     name: 'admin-logs',
     component: () => import('./views/AdminLogsView.vue'),
