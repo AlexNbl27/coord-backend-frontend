@@ -1,3 +1,4 @@
+import { formatEntryCode } from '../services/entryCodeService.js';
 import { parseSeatId, sortSeats } from './seatMap.js';
 
 export const PARIS_TIME_ZONE = 'Europe/Paris';
@@ -98,7 +99,7 @@ export function generateSeatLabel(slotId, bookingId, quantity = 1) {
 /**
  * Converts a Booking record into a formatted, display-ready TicketView.
  */
-export function createTicketView(booking) {
+export function createTicketView(booking, { entryCode = null } = {}) {
   const totalQuantity = booking.totalQuantity || 1;
   const tariffsSummary = Array.isArray(booking.tickets) && booking.tickets.length > 0
     ? booking.tickets.map((t) => `${t.quantity}× ${t.label || t.category}`).join(', ')
@@ -121,6 +122,8 @@ export function createTicketView(booking) {
     tariffsSummary,
     day: formatTicketDay(booking.startsAt),
     time: formatTicketTime(booking.startsAt),
-    issuedOn: formatIssuedOn(booking.bookedAt || new Date())
+    issuedOn: formatIssuedOn(booking.bookedAt || new Date()),
+    entryCode,
+    entryCodeLabel: entryCode ? formatEntryCode(entryCode) : ''
   };
 }

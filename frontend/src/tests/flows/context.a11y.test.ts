@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { ref } from 'vue';
 import { render, screen } from '@testing-library/vue';
 import SlotCard from '@/components/SlotCard.vue';
@@ -146,6 +146,15 @@ describe('VoiceOver & Lecteurs d\'Écran : Contextualisation des Actions & Annon
   });
 
   describe('3. Contexte d\'Action : Gestion et Annulation de Billet (ReservationsView)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-30T12:00:00Z'));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('chaque bouton d\'action du billet doit préciser le film concerné pour VoiceOver', () => {
       render(ReservationsView);
 

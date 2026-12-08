@@ -5,7 +5,7 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   name: { type: String, required: true, trim: true },
   passwordHash: { type: String, default: undefined },
-  role: { type: String, enum: ['SUPER_ADMIN', 'CINEMA_ADMIN', 'SPECTATOR'], default: 'SPECTATOR' },
+  role: { type: String, enum: ['SUPER_ADMIN', 'CINEMA_ADMIN', 'CINEMA_AGENT', 'SPECTATOR'], default: 'SPECTATOR' },
   cinemaSlugs: { type: [String], default: [] },
   totpSecretEncrypted: { type: String, default: undefined },
   totpEnabled: { type: Boolean, default: false },
@@ -16,6 +16,7 @@ const userSchema = new mongoose.Schema({
   resetTokenExpires: { type: Date, default: undefined },
   // sha256 of the pending Google relay token id, consumed once by /api/session/google/complete
   oauthHandoffJti: { type: String, default: undefined },
+  webauthnUserId: { type: String, default: undefined, unique: true, sparse: true },
   createdAt: { type: Date, default: Date.now }
 }, {
   collection: 'users',

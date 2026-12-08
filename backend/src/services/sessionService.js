@@ -107,8 +107,9 @@ export function toPublicUser(user) {
 // name/email are copied into the cookie: re-read the user from DB if profile editing is ever added.
 // ver = user's sessionVersion: bumping it in DB revokes every session signed before.
 export function signSessionToken(user, ttlMs = SESSION_MAX_AGE_MS) {
-  const exp = Date.now() + ttlMs;
-  const claims = { sub: String(user._id ?? user.id), name: user.name, email: user.email, ver: user.sessionVersion ?? 0, exp };
+  const iat = Date.now();
+  const exp = iat + ttlMs;
+  const claims = { sub: String(user._id ?? user.id), name: user.name, email: user.email, ver: user.sessionVersion ?? 0, iat, exp };
   const payload = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
   const signature = crypto
     .createHmac('sha256', SESSION_SECRET)
@@ -151,7 +152,14 @@ export function verifySessionToken(token) {
     if (Date.now() > parsed.exp) {
       return null;
     }
-    return { id: parsed.sub, name: parsed.name, email: parsed.email, ver: Number.isInteger(parsed.ver) ? parsed.ver : 0 };
+    return {
+      id: parsed.sub,
+      name: parsed.name,
+      email: parsed.email,
+      ver: Number.isInteger(parsed.ver) ? parsed.ver : 0,
+      // Login time, absent from tokens signed before it existed; used for sensitive actions.
+      authAt: Number.isFinite(parsed.iat) ? parsed.iat : null
+    };
   } catch {
     return null;
   }
@@ -369,7 +377,7 @@ export function requireTenantAccess(req, res, next) {
     return next();
   }
   if (
-    req.sessionUser.role === 'CINEMA_ADMIN'
+    (req.sessionUser.role === 'CINEMA_ADMIN' || req.sessionUser.role === 'CINEMA_AGENT')
     && req.tenant?.slug
     && Array.isArray(req.sessionUser.cinemaSlugs)
     && req.sessionUser.cinemaSlugs.includes(req.tenant.slug)

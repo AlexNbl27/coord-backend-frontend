@@ -1,8 +1,12 @@
 import { computed, ref } from 'vue';
 import { apiClient } from '../services/apiClient';
 import { currentHostContext } from '../services/tenant';
+import { getActivePinia } from 'pinia';
+import { clearLocalBookings } from './useReservations';
+import { useCheckinStore } from '../stores/checkin';
+import { loginWithPasskey, passkeyErrorMessage } from '../services/passkeys';
 
-export type UserRole = 'SUPER_ADMIN' | 'CINEMA_ADMIN' | 'SPECTATOR';
+export type UserRole = 'SUPER_ADMIN' | 'CINEMA_ADMIN' | 'CINEMA_AGENT' | 'SPECTATOR';
 
 export interface SpectatorUser {
   id: string;
@@ -45,6 +49,7 @@ export function useSession() {
       .get<{ authenticated: boolean; user: SpectatorUser | null; googleEnabled?: boolean; mfaEnabled?: boolean; mfaVerifiedAt?: number | null }>(endpoint, REQUEST_OPTIONS)
       .then((response) => {
         currentUser.value = response.data.authenticated ? response.data.user : null;
+        if (!response.data.authenticated && !adminPlane) clearLocalBookings();
         googleEnabled.value = adminPlane ? false : Boolean(response.data.googleEnabled);
         mfaVerifiedAt.value = adminPlane ? (response.data.mfaVerifiedAt ?? null) : null;
         mfaEnabled.value = adminPlane && Boolean(response.data.mfaEnabled);
@@ -74,6 +79,15 @@ export function useSession() {
       return null;
     } catch (err) {
       return apiErrorMessage(err);
+    }
+  };
+
+  const passkeyLogin = async (conditional = false): Promise<string | null> => {
+    try {
+      currentUser.value = await loginWithPasskey(conditional);
+      return null;
+    } catch (err) {
+      return passkeyErrorMessage(err, { conditional });
     }
   };
 
@@ -131,6 +145,8 @@ export function useSession() {
       await apiClient.post(adminPlane ? '/api/admin/session/logout' : '/api/session/logout', {}, REQUEST_OPTIONS);
     } finally {
       currentUser.value = null;
+      clearLocalBookings();
+      if (getActivePinia()) useCheckinStore().signOut();
       mfaEnabled.value = false;
       mfaVerifiedAt.value = null;
     }
@@ -146,6 +162,7 @@ export function useSession() {
     mfaVerifiedAt,
     initSession,
     login,
+    passkeyLogin,
     setupMfa,
     verifyMfa,
     register,

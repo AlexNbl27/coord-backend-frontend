@@ -14,7 +14,7 @@
           <span v-if="cinema" class="sm:hidden text-sm font-semibold text-accent-gold truncate max-w-[9rem]">{{ cinema.name }}</span>
         </router-link>
 
-        <div class="hidden md:flex items-center gap-4 lg:gap-6 text-sm">
+        <div class="hidden lg:flex items-center gap-6 text-sm">
           <template v-for="link in navLinks" :key="link.label">
             <a v-if="link.href" :href="link.href" class="text-cinema-textMuted hover:text-cinema-text transition-colors duration-200 font-medium whitespace-nowrap">{{ link.label }}</a>
             <router-link v-else :to="link.to!" class="text-cinema-textMuted hover:text-cinema-text transition-colors duration-200 font-medium whitespace-nowrap" active-class="text-accent-gold font-semibold">
@@ -56,8 +56,15 @@
             <span>Test A/B : {{ variant }}</span>
           </button>
 
-          <div v-if="currentUser" class="hidden md:flex items-center gap-2.5 pl-2 border-l border-cinema-border/40">
-            <span class="text-cinema-text text-xs font-medium truncate max-w-[9rem]" :title="currentUser.name">{{ currentUser.name }}</span>
+          <div v-if="currentUser" class="hidden lg:flex items-center gap-2.5 pl-2 border-l border-cinema-border/40">
+            <router-link
+              v-if="!isAdminPlane"
+              to="/profil"
+              class="text-cinema-text hover:text-accent-gold text-xs font-medium truncate max-w-[9rem]"
+              active-class="text-accent-gold"
+              :title="`Mon profil (${currentUser.name})`"
+            >{{ currentUser.name }}</router-link>
+            <span v-else class="text-cinema-text text-xs font-medium truncate max-w-[9rem]" :title="currentUser.name">{{ currentUser.name }}</span>
             <button
               type="button"
               class="px-3 py-1.5 rounded-xl bg-transparent hover:bg-cinema-card border border-cinema-border/60 text-cinema-textMuted hover:text-white text-xs font-medium cursor-pointer whitespace-nowrap transition-colors"
@@ -69,7 +76,7 @@
           <router-link
             v-else
             to="/login"
-            class="hidden md:inline-flex items-center px-3.5 py-1.5 rounded-xl bg-accent-gold/10 hover:bg-accent-gold/20 border border-accent-gold/50 text-accent-gold text-xs font-semibold whitespace-nowrap transition-colors"
+            class="hidden lg:inline-flex items-center px-3.5 py-1.5 rounded-xl bg-accent-gold/10 hover:bg-accent-gold/20 border border-accent-gold/50 text-accent-gold text-xs font-semibold whitespace-nowrap transition-colors"
           >
             Se connecter
           </router-link>
@@ -79,7 +86,7 @@
             :aria-expanded="mobileMenuOpen ? 'true' : 'false'"
             aria-controls="mobile-nav-panel"
             aria-label="Menu principal de navigation"
-            class="md:hidden p-2 rounded-full hover:bg-cinema-card transition-colors duration-200 cursor-pointer"
+            class="lg:hidden p-2 rounded-full hover:bg-cinema-card transition-colors duration-200 cursor-pointer"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-cinema-text" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7" />
@@ -97,7 +104,7 @@
         <div
           v-if="mobileMenuOpen"
           id="mobile-nav-panel"
-          class="md:hidden pb-4"
+          class="lg:hidden pb-4"
           role="region"
           aria-label="Menu mobile"
         >
@@ -116,7 +123,13 @@
             </template>
             <div class="pt-3 border-t border-cinema-border/30 flex items-center justify-between gap-2">
               <template v-if="currentUser">
-                <span class="text-xs text-cinema-text truncate">{{ currentUser.name }}</span>
+                <router-link
+                  v-if="!isAdminPlane"
+                  to="/profil"
+                  class="text-xs text-cinema-text hover:text-accent-gold truncate"
+                  @click="mobileMenuOpen = false"
+                >{{ currentUser.name }} · Mon profil</router-link>
+                <span v-else class="text-xs text-cinema-text truncate">{{ currentUser.name }}</span>
                 <button
                   type="button"
                   @click="() => { handleLogout(); mobileMenuOpen = false; }"
@@ -180,6 +193,8 @@ const chooseCinemaHref = apexUrl('/cinemas');
 const isAdminPlane = hostContext.plane === 'admin';
 const { cinema, cinemaLabel } = useCurrentCinema();
 
+const isCheckinStaff = computed(() => currentUser.value?.role === 'CINEMA_ADMIN' || currentUser.value?.role === 'CINEMA_AGENT');
+
 type NavLink = { label: string; to?: string; href?: string };
 // The admin portal only serves admin pages (planeRedirect sends the public ones to /admin/cinemas).
 const navLinks = computed<NavLink[]>(() => (isAdminPlane
@@ -201,6 +216,7 @@ const navLinks = computed<NavLink[]>(() => (isAdminPlane
         { label: 'Séances', to: '/slots' },
         { label: 'Cinémas', href: chooseCinemaHref },
         { label: 'À propos', to: '/about' },
+        ...(isCheckinStaff.value ? [{ label: "Contrôle d'entrée", to: '/checkin' }] : []),
       ]));
 
 const handleLogout = async () => {

@@ -10,6 +10,7 @@ import {
   MESSAGES,
   OFFLINE,
   openTicketPdf,
+  realBrowser,
   REVOKE_AFTER_MS,
   saveTicketPdf,
   TicketPdfError,
@@ -202,5 +203,24 @@ describe('Affichage, mémoire et composant', () => {
       expect(alert.textContent).toContain(OFFLINE);
     });
     expect((openBtn as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('realBrowser.openTab', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("garde la main sur l'onglet ouvert au clic, sans lui laisser d'opener", () => {
+    const win = { opener: window, closed: false, location: { href: 'about:blank' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window);
+
+    const tab = realBrowser.openTab();
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    expect(win.opener).toBeNull();
+
+    tab.show('blob:http://cine.test/pdf');
+    expect(win.location.href).toBe('blob:http://cine.test/pdf');
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });

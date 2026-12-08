@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-cinema-dark">
+  <div class="min-h-dvh flex flex-col bg-cinema-dark">
     <a
       href="#main-content"
       class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2.5 focus:bg-accent-gold focus:text-cinema-dark focus:font-bold focus:rounded-xl focus:shadow-2xl focus:outline-none focus:ring-2 focus:ring-white"
@@ -9,7 +9,7 @@
 
     <Navbar />
     
-    <main id="main-content" class="relative z-10 pt-16 min-h-[calc(100vh-4rem)]">
+    <main id="main-content" class="relative z-10 pt-16 flex-1 flex flex-col">
       <CinemaStatusBanner />
       <router-view />
     </main>
@@ -66,12 +66,14 @@ import CinemaStatusBanner from './components/CinemaStatusBanner.vue';
 import { useAbTest } from './composables/useAbTest';
 import { useSlots } from './composables/useSlots';
 import { useConnection } from './composables/useConnection';
+import { useSession } from './composables/useSession';
 import { currentHostContext } from './services/tenant';
 import { useCurrentCinema } from './composables/useCurrentCinema';
 
 const { initAssignment } = useAbTest();
 const { connectSse } = useSlots();
 const { initConnectionWatcher, activeToast, clearToast } = useConnection();
+const { initSession } = useSession();
 const { loadCurrentCinema } = useCurrentCinema();
 
 const showReservationModal = ref(false);
@@ -109,6 +111,7 @@ provide('openAbMetricsModal', openAbMetricsModal);
 
 onMounted(() => {
   initConnectionWatcher();
+  initSession();
   const { plane } = currentHostContext();
   if (plane !== 'admin') {
     initAssignment();

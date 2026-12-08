@@ -1,0 +1,83 @@
+### vrai frontend/dist avec .gitleaks.toml
+9:23AM INF scanned ~734304 bytes (734.30 KB) in 198ms
+9:23AM INF no leaks found
+### historique du vrai dépôt avec .gitleaks.toml
+Finding:     password: 'REDACTED'
+Secret:      REDACTED
+RuleID:      generic-api-key
+Entropy:     3.521641
+File:        backend/test/sessionAuth.test.js
+Line:        144
+Commit:      52c685d406ed56c0de8d02d3ed88b69bb6a63206
+Fingerprint: 52c685d406ed56c0de8d02d3ed88b69bb6a63206:backend/test/sessionAuth.test.js:generic-api-key:144
+
+Finding:     password: 'REDACTED'
+Secret:      REDACTED
+RuleID:      generic-api-key
+Entropy:     3.521641
+File:        backend/test/sessionAuth.test.js
+Line:        145
+Commit:      52c685d406ed56c0de8d02d3ed88b69bb6a63206
+Fingerprint: 52c685d406ed56c0de8d02d3ed88b69bb6a63206:backend/test/sessionAuth.test.js:generic-api-key:145
+
+Finding:     password: 'REDACTED'
+Secret:      REDACTED
+RuleID:      generic-api-key
+Entropy:     3.521641
+File:        backend/test/sessionAuth.test.js
+Line:        150
+Commit:      52c685d406ed56c0de8d02d3ed88b69bb6a63206
+Fingerprint: 52c685d406ed56c0de8d02d3ed88b69bb6a63206:backend/test/sessionAuth.test.js:generic-api-key:150
+
+Finding:     password: 'REDACTED'
+Secret:      REDACTED
+RuleID:      generic-api-key
+Entropy:     3.521641
+File:        backend/test/sessionAuth.test.js
+Line:        156
+Commit:      52c685d406ed56c0de8d02d3ed88b69bb6a63206
+Fingerprint: 52c685d406ed56c0de8d02d3ed88b69bb6a63206:backend/test/sessionAuth.test.js:generic-api-key:156
+
+Finding:     password: 'REDACTED'
+Secret:      REDACTED
+RuleID:      generic-api-key
+Entropy:     3.521641
+File:        backend/test/sessionAuth.test.js
+Line:        144
+Commit:      97e855435547877b21bd6a568b4b7874eafe8c96
+Fingerprint: 97e855435547877b21bd6a568b4b7874eafe8c96:backend/test/sessionAuth.test.js:generic-api-key:144
+
+Finding:     password: 'REDACTED'
+Secret:      REDACTED
+RuleID:      generic-api-key
+Entropy:     3.521641
+File:        backend/test/sessionAuth.test.js
+Line:        145
+Commit:      97e855435547877b21bd6a568b4b7874eafe8c96
+Fingerprint: 97e855435547877b21bd6a568b4b7874eafe8c96:backend/test/sessionAuth.test.js:generic-api-key:145
+
+Finding:     password: 'REDACTED'
+Secret:      REDACTED
+RuleID:      generic-api-key
+Entropy:     3.521641
+File:        backend/test/sessionAuth.test.js
+Line:        150
+Commit:      97e855435547877b21bd6a568b4b7874eafe8c96
+Fingerprint: 97e855435547877b21bd6a568b4b7874eafe8c96:backend/test/sessionAuth.test.js:generic-api-key:150
+
+Finding:     password: 'REDACTED'
+Secret:      REDACTED
+RuleID:      generic-api-key
+Entropy:     3.521641
+File:        backend/test/sessionAuth.test.js
+Line:        156
+Commit:      97e855435547877b21bd6a568b4b7874eafe8c96
+Fingerprint: 97e855435547877b21bd6a568b4b7874eafe8c96:backend/test/sessionAuth.test.js:generic-api-key:156
+
+9:23AM INF 161 commits scanned.
+9:23AM INF scanned ~3487725 bytes (3.49 MB) in 399ms
+9:23AM WRN leaks found: 8
+
+### frontend/dist reconstruit apres B8 (feat/checkin-backend 827efc4) avec .gitleaks.toml
+10:42AM INF scanned ~747617 bytes (747.62 KB) in 220ms
+10:42AM INF no leaks found

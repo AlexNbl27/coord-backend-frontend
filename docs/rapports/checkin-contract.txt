@@ -1,0 +1,371 @@
+
+===== F1 /me -> manager =====
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/json
+Content-Length: 107
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"name":"Sophie Bernard","role":"CINEMA_ADMIN","cinema":{"slug":"cine-bellecour","name":"Ciné Bellecour"}}
+
+===== F1 /me Prefer example=agent -> agent =====
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/json
+Content-Length: 104
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"name":"Léo Garcia","role":"CINEMA_AGENT","cinema":{"slug":"cine-bellecour","name":"Ciné Bellecour"}}
+
+===== F2 lookup code valide -> 200 standard =====
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/json
+Content-Length: 374
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"id":"6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40","holder":{"name":"Camille Leroy"},"movie":{"title":"Interstellar"},"showtime":{"hall":"Salle 1 - IMAX Laser","startsAt":"2026-12-08T20:30:00+01:00"},"seats":["D5"],"tickets":[{"category":"ADULT","label":"Adulte","quantity":1}],"entries":{"total":1,"used":0,"doorsOpenAt":"2026-12-08T20:00:00+01:00"},"requiresManagerCheck":false}
+
+===== F3 lookup avec champ en trop -> 400 additionalProperties =====
+HTTP/1.1 400 Bad Request
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+sl-violations: [{"location":["request","body"],"severity":"Error","code":"additionalProperties","message":"Request body must NOT have additional properties; found 'status'"}]
+Content-type: application/problem+json
+Content-Length: 66
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/invalid","title":"Demande invalide","status":400}
+
+===== F4 lookup code a 4 chiffres -> 400 pattern =====
+HTTP/1.1 400 Bad Request
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+sl-violations: [{"location":["request","body","code"],"severity":"Error","code":"minLength","message":"Request body property code must NOT have fewer than 12 characters"},{"location":["request","body","code"],"severity":"Error","code":"pattern","message":"Request body property code must match pattern \"^[A-HJ-NP-Z2-9]{12}$\""}]
+Content-type: application/problem+json
+Content-Length: 66
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/invalid","title":"Demande invalide","status":400}
+
+===== F5 entries -> 200 full =====
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/json
+Content-Length: 140
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"id":"6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40","status":"FULLY_ENTERED","entryNumber":1,"remaining":0,"enteredAt":"2026-12-08T20:12:00+01:00"}
+
+===== F5 entries id sequentiel -> 400 format uuid =====
+HTTP/1.1 400 Bad Request
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+sl-violations: [{"location":["request","path","id"],"severity":"Error","code":"format","message":"Request path parameter id must match format \"uuid\""}]
+Content-type: application/problem+json
+Content-Length: 66
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/invalid","title":"Demande invalide","status":400}
+
+===== F5 entries corps vide -> 400 required =====
+HTTP/1.1 400 Bad Request
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+sl-violations: [{"location":["request","body"],"severity":"Error","code":"required","message":"Request body must have required property 'code'"}]
+Content-type: application/problem+json
+Content-Length: 66
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/invalid","title":"Demande invalide","status":400}
+
+===== F5 entries sans Idempotency-Key -> 400 =====
+HTTP/1.1 400 Bad Request
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+sl-violations: [{"location":["request","header"],"severity":"Error","code":"required","message":"Request header must have required property 'idempotency-key'"}]
+Content-type: application/problem+json
+Content-Length: 66
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/invalid","title":"Demande invalide","status":400}
+
+===== F6 validation-requests -> 202 =====
+HTTP/1.1 202 Accepted
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Content-Length: 0
+
+
+
+===== F7 GET /api/checkin/bookings (aucune liste) -> 404 =====
+HTTP/1.1 404 Not Found
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+content-type: application/problem+json
+Content-Length: 212
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"https://stoplight.io/prism/errors#NO_PATH_MATCHED_ERROR","title":"Route not resolved, no path matched","status":404,"detail":"The route /api/checkin/bookings hasn't been found in the specification file"}
+
+===== F8 lookup sans cookie -> 401 =====
+HTTP/1.1 401 Unauthorized
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+sl-violations: [{"location":["request"],"severity":"Error","code":401,"message":"Invalid security scheme used"}]
+Content-type: application/problem+json
+Content-Length: 66
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/session","title":"Reconnectez-vous","status":401}
+
+===== F9 lookup Prefer code=404 -> notFound =====
+HTTP/1.1 404 Not Found
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/problem+json
+Content-Length: 90
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/not-found","title":"Aucun billet ne correspond à ce code.","status":404}
+
+===== F9 lookup Prefer code=410 -> expired (1er exemple) =====
+HTTP/1.1 410 Gone
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/problem+json
+Content-Length: 86
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/expired","title":"Cette séance n'est plus accessible.","status":410}
+
+===== F9 lookup Prefer code=429 -> tooMany + Retry-After =====
+HTTP/1.1 429 Too Many Requests
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Retry-After: 60
+Content-type: application/problem+json
+Content-Length: 113
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/too-many-attempts","title":"Trop de codes incorrects. Réessayez dans une minute.","status":429}
+
+===== F9 entries Prefer code=409 -> alreadyUsed (1er exemple) =====
+HTTP/1.1 409 Conflict
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/problem+json
+Content-Length: 116
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/already-used","title":"Toutes les entrées de ce billet ont déjà été utilisées.","status":409}
+
+===== F9 entries Prefer code=403 -> forbidden =====
+HTTP/1.1 403 Forbidden
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/problem+json
+Content-Length: 95
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/forbidden","title":"Seul un responsable peut valider ce billet.","status":403}
+
+===== F20 lookup Prefer example=group -> group =====
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/json
+Content-Length: 447
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"id":"0b7e4d21-8c3a-4f6e-a1d5-7e9c2b4f6a18","holder":{"name":"Hugo Martin"},"movie":{"title":"Interstellar"},"showtime":{"hall":"Salle 1 - IMAX Laser","startsAt":"2026-12-08T20:30:00+01:00"},"seats":["F7","F8","F9","F10"],"tickets":[{"category":"ADULT","label":"Adulte","quantity":2},{"category":"YOUTH","label":"Jeune (-26 ans)","quantity":2}],"entries":{"total":4,"used":1,"doorsOpenAt":"2026-12-08T20:00:00+01:00"},"requiresManagerCheck":true}
+
+===== F20 entries groupe Prefer example=partial -> partial =====
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/json
+Content-Length: 144
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"id":"0b7e4d21-8c3a-4f6e-a1d5-7e9c2b4f6a18","status":"PARTIALLY_ENTERED","entryNumber":2,"remaining":2,"enteredAt":"2026-12-08T20:14:00+01:00"}
+
+===== F20 entries Prefer code=409, example=tooEarly -> tooEarly =====
+HTTP/1.1 409 Conflict
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/problem+json
+Content-Length: 133
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/too-early","title":"Les portes ne sont pas encore ouvertes.","status":409,"detail":"Possible à partir de 20 h 00."}
+
+===== F21 entries Prefer code=410, example=cancelled -> cancelled =====
+HTTP/1.1 410 Gone
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/problem+json
+Content-Length: 164
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/cancelled","title":"Cette réservation a été annulée.","status":410,"detail":"N'acceptez pas ce billet. Orientez le spectateur vers l'accueil."}
+
+===== F21 entries Prefer code=410, example=expired -> expired =====
+HTTP/1.1 410 Gone
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/problem+json
+Content-Length: 86
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/expired","title":"Cette séance n'est plus accessible.","status":410}
+
+===== F21 validation-requests Prefer code=410, example=cancelled -> cancelled =====
+HTTP/1.1 410 Gone
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/problem+json
+Content-Length: 164
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/cancelled","title":"Cette réservation a été annulée.","status":410,"detail":"N'acceptez pas ce billet. Orientez le spectateur vers l'accueil."}
+
+===== F24 annulation avec motif -> 200 =====
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/json
+Content-Length: 114
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"bookingId":"6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40","status":"CANCELLED","cancelledAt":"2026-12-08T17:42:10.000Z"}
+
+===== F24 annulation Prefer code=409, example=alreadyUsed -> alreadyUsed =====
+HTTP/1.1 409 Conflict
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+Content-type: application/problem+json
+Content-Length: 144
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/already-used","title":"Cette réservation ne peut plus être annulée : une entrée a déjà été enregistrée.","status":409}
+
+===== F24 annulation motif hors liste -> 400 =====
+HTTP/1.1 400 Bad Request
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: *
+Access-Control-Allow-Credentials: true
+Access-Control-Expose-Headers: *
+sl-violations: [{"location":["request","body","reason"],"severity":"Error","code":"enum","message":"Request body property reason must be equal to one of the allowed values: CHANGE_OF_PLANS, WRONG_SHOWTIME, WRONG_SEATS, DUPLICATE, OTHER"}]
+Content-type: application/problem+json
+Content-Length: 153
+Date: Tue, 08 Dec 2026 10:33:53 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"type":"/errors/invalid","title":"Demande invalide","status":400,"detail":"Choisissez un motif dans la liste (commentaire de 500 caractères au plus)."}

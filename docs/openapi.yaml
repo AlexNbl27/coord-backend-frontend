@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: CinéSlot API - Billetterie PDF & Session
+  title: CinéSlot API - Billetterie PDF, Session & Passkeys
   version: 1.0.0
   description: >
     Contrat d'interface pour la génération et le téléchargement sécurisé des billets PDF
@@ -65,6 +65,129 @@ paths:
       responses:
         "204":
           description: Session fermée
+  /session/passkeys/register/options:
+    post:
+      summary: Options de création d'une passkey (défi tiré par le back)
+      description: >
+        rp.id = cineslot.localhost, user.id aléatoire (jamais l'email), residentKey required,
+        userVerification preferred, attestation none, timeout 5 min. Le défi est gardé en base
+        et désigné par le cookie HttpOnly cineslot_webauthn.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: PublicKeyCredentialCreationOptionsJSON (champs binaires en base64url)
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /session/passkeys/register:
+    post:
+      summary: Vérifier et enregistrer une passkey (clé publique seulement)
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential]
+              properties:
+                credential:
+                  type: object
+                  description: RegistrationResponseJSON (base64url)
+                label:
+                  type: string
+                  maxLength: 64
+      responses:
+        "200":
+          description: Passkey enregistrée
+          content:
+            application/json:
+              example: { success: true }
+        "400":
+          description: Défi expiré ou déjà utilisé, origine non autorisée ou réponse invalide
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Passkey déjà enregistrée
+  /session/passkeys/authenticate/options:
+    post:
+      summary: Options de connexion par passkey (anonyme, allowCredentials vide)
+      responses:
+        "200":
+          description: PublicKeyCredentialRequestOptionsJSON (défi en base64url)
+  /session/passkeys/login:
+    post:
+      summary: Vérifier l'assertion et ouvrir la session spectateur
+      description: >
+        Vérifie origine, empreinte de rp.id, défi (à usage unique), drapeau UP, signature et
+        compteur. Succès : nouveau cookie de session, comme POST /session/login.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential]
+              properties:
+                credential:
+                  type: object
+                  description: AuthenticationResponseJSON (base64url)
+      responses:
+        "200":
+          description: Session ouverte
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authenticated, user]
+                properties:
+                  authenticated:
+                    type: boolean
+                  user:
+                    $ref: "#/components/schemas/SpectatorUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /session/passkeys:
+    get:
+      summary: Lister ses passkeys, sans leurs clés
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Passkeys de l'utilisateur, par date de création
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PasskeyView"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /session/passkeys/{id}:
+    delete:
+      summary: Révoquer une de ses passkeys
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Passkey supprimée
+        "403":
+          description: La passkey appartient à un autre compte
+        "404":
+          description: Passkey introuvable
+        "409":
+          description: Dernière passkey d'un compte sans autre moyen de connexion
   /bookings/{id}/ticket.pdf:
     get:
       summary: Télécharger ou afficher le billet PDF d'une réservation confirmée
@@ -146,7 +269,36 @@ components:
       type: apiKey
       in: cookie
       name: cineslot_session
+  responses:
+    Unauthorized:
+      description: Session absente, ou passkey refusée
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
   schemas:
+    PasskeyView:
+      type: object
+      required: [id, label, created, lastUsed, transports, synced]
+      properties:
+        id:
+          type: string
+          description: Identifiant de la passkey (base64url)
+        label:
+          type: string
+        created:
+          type: string
+          format: date-time
+        lastUsed:
+          type: [string, "null"]
+          format: date-time
+        transports:
+          type: array
+          items:
+            type: string
+        synced:
+          type: boolean
+          description: Drapeau BS (passkey sauvegardée / synchronisée)
     SpectatorUser:
       type: object
       required: [id, name, email]

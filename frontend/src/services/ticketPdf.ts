@@ -35,13 +35,14 @@ export interface BrowserAdapter {
 
 export const realBrowser: BrowserAdapter = {
   openTab(): BrowserTab {
-    const win = window.open('', '_blank', 'noopener');
+    const win = window.open('', '_blank');
+    if (win) win.opener = null;
     return {
       show(url: string) {
-        if (win) {
+        if (win && !win.closed) {
           win.location.href = url;
         } else {
-          window.open(url, '_blank', 'noopener');
+          window.location.assign(url);
         }
       },
       close() {
