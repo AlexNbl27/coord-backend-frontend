@@ -1,8 +1,8 @@
-# Preuves F1-F24 contre les mocks Prism : checkin (4010) et bookings (4012).
+# Contract proofs F1-F24 against the Prism mocks: checkin (4010) and bookings (4012).
 #   npx @stoplight/prism-cli mock -p 4010 docs/openapi/checkin.openapi.json
 #   npx @stoplight/prism-cli mock -p 4012 docs/openapi/bookings.openapi.json
-# Usage : pwsh tests/checkin-contract.ps1 > docs/rapports/checkin-contract.txt
-# curl.exe (et non l'alias Invoke-WebRequest) pour garder -i et les memes sorties que le .sh.
+# Usage: pwsh tests/checkin-contract.ps1 > docs/rapports/checkin-contract.txt
+# curl.exe rather than the Invoke-WebRequest alias, to keep -i and the same output as the .sh.
 
 $U = if ($env:U) { $env:U } else { 'http://127.0.0.1:4010' }
 $B = if ($env:B) { $env:B } else { 'http://127.0.0.1:4012' }
@@ -10,7 +10,7 @@ $ID = '6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40'
 $R = '0b7e4d21-8c3a-4f6e-a1d5-7e9c2b4f6a18'
 $K = '0b8e4a52-6c1d-4f3a-9e27-5d1c8f0a3b64'
 $CodeFile = New-TemporaryFile
-# Corps passes par fichier : PowerShell 5 casse les guillemets des arguments natifs.
+# Bodies go through a file: Windows PowerShell 5 mangles quotes in native arguments.
 function Body($json) { Set-Content -Path $CodeFile -Value $json -NoNewline -Encoding ascii; "@$CodeFile" }
 $CODE = '{"code":"K7QM3XWP9TDA"}'
 $Base = @('-s', '-i', '-H', 'Cookie: cineslot_session=test', '-H', 'Accept: application/json, application/problem+json')
@@ -76,7 +76,7 @@ Post-Api $CODE ($Idem + '-H', 'Prefer: code=410, example=expired', "$U/api/check
 Step 'F21 validation-requests Prefer code=410, example=cancelled -> cancelled'
 Post-Api $CODE '-H', 'Prefer: code=410, example=cancelled', "$U/api/checkin/bookings/$ID/validation-requests"
 
-# F24 : contrat bookings de Dev 3 (Prism 4012)
+# F24: bookings contract (Prism 4012)
 curl.exe -s -o NUL $B
 if ($LASTEXITCODE -eq 0) {
   Step 'F24 annulation avec motif -> 200'

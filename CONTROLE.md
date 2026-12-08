@@ -1,4 +1,4 @@
-# Contrôle d'entrée (TP PharmaRelais → CinéSlot)
+# Contrôle d'entrée (TP PharmaRelais appliqué à CinéSlot)
 
 Chaque réservation (`Booking`) reçoit un code d'entrée de 12 caractères, placé seul dans le QR code du billet. Au contrôle, un scan fait entrer une personne. Le code est infalsifiable (environ 60 bits, vérifié côté serveur). Il est révocable par l'annulation et ne sert que `totalQuantity` fois.
 
@@ -12,8 +12,8 @@ Contrats : `docs/openapi/checkin.openapi.json` (Prism 4010), `docs/openapi/ticke
 | Comptoir `/api/comptoir/*` | Contrôle d'entrée `/api/checkin/*`, sur l'hôte du cinéma `<slug>.cineslot.localhost` |
 | Pharmacien / Préparateur | `CINEMA_ADMIN` (responsable) / `CINEMA_AGENT` (agent d'accueil, nouveau rôle) |
 | Exemples `pharmacien` / `preparateur` | Exemples `manager` / `agent` |
-| Délivrer | Enregistrer une entrée : `POST …/entries` |
-| Demande de validation (202) | `POST …/validation-requests` (202) |
+| Délivrer | Enregistrer une entrée : `POST /api/checkin/bookings/{id}/entries` |
+| Demande de validation (202) | `POST /api/checkin/bookings/{id}/validation-requests` (202) |
 | Ordonnance simple / à renouveler (`example=renouvelable`) | Billet 1 place (`standard`) / billet de groupe (`example=group`) |
 | Renouvellement `{total, effectuees, prochaineDes}` | `entries {total, used, doorsOpenAt}` |
 | 409 `deja-delivree` / `trop-tot` | 409 `/errors/already-used` / `/errors/too-early` |
@@ -26,21 +26,21 @@ Contrats : `docs/openapi/checkin.openapi.json` (Prism 4010), `docs/openapi/ticke
 
 **Écarts assumés**
 
-- **Délai d'attente.** Dans l'énoncé, seule la première délivrance est immédiate et les renouvellements attendent. Ici, toutes les entrées attendent l'ouverture des portes (`doorsOpenAt = startsAt − 30 min`, sinon 409 `too-early`). Après `startsAt + 30 min`, la réponse est 410 `expired`.
+- **Délai d'attente.** Dans l'énoncé, seule la première délivrance est immédiate et les renouvellements attendent. Ici, toutes les entrées attendent l'ouverture des portes (`doorsOpenAt = startsAt - 30 min`, sinon 409 `too-early`). Après `startsAt + 30 min`, la réponse est 410 `expired`.
 - **Architecture.** Il n'y a pas de BFF séparé : le back CinéSlot est à la fois le BFF du contrôle et le propriétaire des données. Le contrat partenaire OAuth décrit l'accès d'un tiers ; comme dans l'énoncé, il n'est pas exécuté.
 ## 2. Défauts de sécurité des maquettes et endroit où chacun est fermé
 
 | # | Défaut | Fermé dans |
 |---|---|---|
 | 1 | Code à 4 chiffres, devinable | contrat (motif `^[A-HJ-NP-Z2-9]{12}$`, preuve F4) + back (12 caractères, environ 60 bits) |
-| 2 | Identifiant séquentiel dans l'URL (écrans 2 et 4) | UUID + code redonné dans le corps (contrat, preuve F5 `3187` → 400) ; URL sans id (front) |
-| 3 | Liste « En attente à Lyon » | aucune route de liste (contrat, preuve F7 → 404) ; écran sans liste (front) |
+| 2 | Identifiant séquentiel dans l'URL (écrans 2 et 4) | UUID + code redonné dans le corps (contrat, preuve F5 : `3187` donne 400) ; URL sans id (front) |
+| 3 | Liste « En attente à Lyon » | aucune route de liste (contrat, preuve F7 : 404) ; écran sans liste (front) |
 | 4 | Téléphone et motif de consultation au comptoir | `CheckinBooking` fermé, sans email, `ownerId`, montant, téléphone ni motif (contrat + projection back) ; écran 4 (front) |
 | 5 | Recherche sans limite d'essais | 429 + `Retry-After` sur les échecs des 3 routes POST (back, preuve F9 sur le mock) ; décompte (front) |
 | 6 | « Délivrer » offert à tous les rôles | `/me` et bouton conditionnel (front) ; 403 pour l'agent sur un tarif réduit (back) |
-| 7 | Double clic qui compte deux délivrances | `Idempotency-Key` obligatoire (contrat, preuve F5 sans clé → 400) + mémoire des clés (back) |
+| 7 | Double clic qui compte deux délivrances | `Idempotency-Key` obligatoire (contrat, preuve F5 : sans clé, 400) + mémoire des clés (back) |
 | 8 | Annulation et délivrance simultanées | mise à jour conditionnelle et atomique dans les deux sens (back) |
-| 9 | Prescripteur choisi dans une liste (écran 1) | identité prise dans la session : `reserveSlot` lit d'abord `sessionUser.name` (`backend/src/services/slotService.js:342`), et la route exige une session |
+| 9 | Prescripteur choisi dans une liste (écran 1) | identité prise dans la session : `reserveSlot` lit d'abord `sessionUser.name` (`backend/src/services/slotService.js:344`), et la route exige une session |
 | 10 | Annulation sans motif encadré, ou sur la réservation d'un autre | motif en liste fermée, corps fermé, 404 si la réservation n'est pas la sienne (contrat `bookings` + back) |
 | 11 | Le statut côté spectateur révèlerait le lieu ou l'agent | `my-bookings` ne renvoie que les compteurs et le statut |
 | 12 | QR du projet contenant le `bookingId` brut | QR contenant le code dérivé (back, `ticketPdfRenderer.js`) |
@@ -64,7 +64,7 @@ Les 3 warnings `no-server-example.com` sont voulus : Redocly refuse toute URL de
 
 - `checkin` : `http://{cinema}.cineslot.localhost:3001`, l'hôte de chaque cinéma, où se fait le contrôle.
 - `bookings`, serveur global : `http://cineslot.localhost:3001`, le portail principal, qui sert `GET /api/my-bookings` pour tous les cinémas.
-- `bookings`, route `POST /api/bookings/{id}/cancellation` : `http://{cinema}.cineslot.localhost:3001`. L'annulation se fait sur l'hôte du cinéma qui possède la réservation, d'où ce serveur propre à la route.
+- `bookings`, route `POST /api/bookings/{id}/cancellation` : `http://{cinema}.cineslot.localhost:3001`. L'annulation se fait sur l'hôte du cinéma qui possède la réservation, d'où ce serveur propre à la route. Elle est refusée après une entrée (409 `already-used`) ou plus de 30 min après le début de la séance (410 `expired`).
 
 `ticketing-partner` n'a aucun warning, car son serveur est `https://partner.cineslot.test` : c'est une API fictive, qui n'est pas exécutée.
 
@@ -105,13 +105,13 @@ Résultat : **0 échec, 2 avertissements, 118 règles passées.**
 | Alerte | Cause | Vrai back |
 |---|---|---|
 | `X-Content-Type-Options Header Missing` [10021] (×2) | Prism n'envoie pas cet en-tête (le contrat ne décrit pas les en-têtes de sécurité). | `securityHeaders` envoie `X-Content-Type-Options: nosniff` sur toutes les réponses (`backend/src/utils/securityMiddleware.js:4`), et nginx l'ajoute aussi (`frontend/nginx/security-headers.conf:2`). |
-| `Cross-Domain Misconfiguration` [10098] (×2) | Prism répond `Access-Control-Allow-Origin: *`. | Le CORS n'autorise que les origines de `CORS_ALLOWED_ORIGINS` (`backend/src/server.js:55`), et `createCrossOriginWriteGuard` refuse les écritures venant d'une autre origine. |
+| `Cross-Domain Misconfiguration` [10098] (×2) | Prism répond `Access-Control-Allow-Origin: *`. | Le CORS n'autorise que les origines de `CORS_ALLOWED_ORIGINS` (`backend/src/server.js:57`), et `createCrossOriginWriteGuard` refuse les écritures venant d'une autre origine. |
 
 Prism est sans état : ZAP ne peut donc vérifier ni les rôles (403 de l'agent sur un tarif réduit), ni la limite d'essais (429 réel), ni la double entrée (`Idempotency-Key`). Ces trois points sont testés par les tests du back (B4) et pendant la recette (section 6 du plan).
 
 ### 3.4 gitleaks (F26)
 
-Exercice fait **hors du dépôt**, dans une copie de `frontend/` (`~/Travail/Ynov/essai-fuite`, l'équivalent de `d:\YNOV\essai-fuite`), avec gitleaks 8.30.1. Toutes les sorties sont prises avec `--redact`. La valeur `mslt_…` n'est copiée nulle part dans ce dépôt. Sorties complètes : `docs/rapports/gitleaks-essai-fuite.txt`.
+Exercice fait **hors du dépôt**, dans une copie de `frontend/` (`~/Travail/Ynov/essai-fuite`, l'équivalent de `d:\YNOV\essai-fuite`), avec gitleaks 8.30.1. Toutes les sorties sont prises avec `--redact`. La valeur `mslt_...` n'est copiée nulle part dans ce dépôt. Sorties complètes : `docs/rapports/gitleaks-essai-fuite.txt`.
 
 | Étape | Scan | Résultat |
 |---|---|---|
@@ -122,14 +122,14 @@ Exercice fait **hors du dépôt**, dans une copie de `frontend/` (`~/Travail/Yno
 | 6 | `git rm --cached .env`, puis scan de l'historique | **1 fuite** : le secret reste dans le commit qui l'a ajouté |
 | 7 | en-tête retiré, rebuild, scan de `dist` | **0 fuite** |
 
-**Réponse à l'étape 4.** Dans `dist`, le secret n'est plus qu'une chaîne minifiée, sans le nom de variable autour : `VITE_MEDISLOT_SECRET` a été remplacée par sa valeur au build. La règle générique cherche un mot-clé (`secret`, `key`, `token`…) suivi d'une affectation : sans ce contexte, elle ne voit rien. Il faut une règle qui reconnaît la forme du secret lui-même (préfixe `mslt_`). Il faut aussi retenir que toute variable `VITE_*` finit dans le navigateur : un secret partenaire n'a rien à faire côté front.
+**Réponse à l'étape 4.** Dans `dist`, le secret n'est plus qu'une chaîne minifiée, sans le nom de variable autour : `VITE_MEDISLOT_SECRET` a été remplacée par sa valeur au build. La règle générique cherche un mot-clé (`secret`, `key`, `token`, etc.) suivi d'une affectation : sans ce contexte, elle ne voit rien. Il faut une règle qui reconnaît la forme du secret lui-même (préfixe `mslt_`). Il faut aussi retenir que toute variable `VITE_*` finit dans le navigateur : un secret partenaire n'a rien à faire côté front.
 
 **Leçon de l'étape 6.** `git rm --cached` retire le fichier des commits suivants, pas de l'historique. Un secret poussé est compromis : on le révoque chez le partenaire, puis on le remplace.
 
 **Sur le vrai dépôt**, avec `.gitleaks.toml` (copié à la racine) : sortie dans `docs/rapports/gitleaks-depot.txt`.
 
 - `frontend/dist`, reconstruit après B8 (polices locales, `feat/checkin-backend` `827efc4`) : **0 fuite** (environ 748 Ko scannés).
-- Historique : 0 fuite pour la règle `mslt_`. Il reste 8 alertes `generic-api-key`, qui sont des faux positifs : ce sont les mots de passe fictifs des tests (`nouveau-mdp-12`, `ancien-mdp-12`…) dans `backend/test/sessionAuth.test.js`.
+- Historique : 0 fuite pour la règle `mslt_`. Il reste 8 alertes `generic-api-key`, qui sont des faux positifs : ce sont les mots de passe fictifs des tests (`nouveau-mdp-12`, `ancien-mdp-12`, etc.) dans `backend/test/sessionAuth.test.js`.
 
 ## 4. Limites connues
 
@@ -137,6 +137,6 @@ Exercice fait **hors du dépôt**, dans une copie de `frontend/` (`~/Travail/Yno
 - Il n'y a pas de transaction Mongo (instance seule) : on utilise des mises à jour conditionnelles atomiques.
 - Changer `ENTRY_CODE_KEY` invalide tous les codes déjà émis.
 - Les commandes créées avant la fonctionnalité n'ont pas de code : il faut lancer une fois le rattrapage, `docker compose exec -T backend node scripts/backfill-entry-codes.js` (`backend/scripts/backfill-entry-codes.js`, testé par `backend/test/entryCodeBackfill.test.js`).
-- Un rejeu (même `Idempotency-Key`) après une annulation ou une expiration répond 410, et non 200.
-- Si l'audit échoue après une entrée comptée, la réponse est un 500 ; le rejeu renvoie alors 200.
+- Un rejeu (même `Idempotency-Key`) renvoie la réponse d'origine (200), même si le billet a été annulé ou a expiré depuis : il décrit une entrée déjà faite, il n'en crée pas.
+- Si l'audit échoue après une entrée comptée, l'entrée reste valide et la réponse est 200 : l'échec est seulement journalisé côté serveur.
 - Les mocks Prism ne vérifient ni la valeur du cookie, ni l'état : n'importe quel `cineslot_session` passe.

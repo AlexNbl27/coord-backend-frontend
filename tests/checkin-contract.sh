@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Preuves F1-F24 contre les mocks Prism : checkin (4010) et bookings (4012).
+# Contract proofs F1-F24 against the Prism mocks: checkin (4010) and bookings (4012).
 #   npx @stoplight/prism-cli mock -p 4010 docs/openapi/checkin.openapi.json
 #   npx @stoplight/prism-cli mock -p 4012 docs/openapi/bookings.openapi.json
-# Usage : bash tests/checkin-contract.sh > docs/rapports/checkin-contract.txt
+# Usage: bash tests/checkin-contract.sh > docs/rapports/checkin-contract.txt
 set -u
 
 U=${U:-http://127.0.0.1:4010}
@@ -16,7 +16,7 @@ ACCEPT="Accept: application/json, application/problem+json"
 JSON="Content-Type: application/json"
 
 step() { printf '\n===== %s =====\n' "$*"; }
-# -i garde les en-têtes (sl-violations, Retry-After)
+# -i keeps the headers (sl-violations, Retry-After)
 get()  { curl -s -i -H "$COOKIE" -H "$ACCEPT" "$@"; echo; }
 post() { curl -s -i -X POST -H "$COOKIE" -H "$ACCEPT" -H "$JSON" "$@"; echo; }
 
@@ -75,7 +75,7 @@ post -H "Prefer: code=410, example=expired" -H "Idempotency-Key: $K" -d "$CODE" 
 step "F21 validation-requests Prefer code=410, example=cancelled -> cancelled"
 post -H "Prefer: code=410, example=cancelled" -d "$CODE" "$U/api/checkin/bookings/$ID/validation-requests"
 
-# F24 : contrat bookings de Dev 3 (Prism 4012)
+# F24: bookings contract (Prism 4012)
 if curl -s -o /dev/null "$B"; then
   step "F24 annulation avec motif -> 200"
   post -d '{"reason":"CHANGE_OF_PLANS"}' "$B/api/bookings/$ID/cancellation"

@@ -36,7 +36,20 @@
             }
           },
           "401": { "$ref": "#/components/responses/Session" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": {
+            "description": "Aucun cinéma ne correspond à l'adresse",
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/Problem" },
+                "examples": {
+                  "unknownCinema": {
+                    "value": { "type": "/errors/not-found", "title": "Aucun cinéma ne correspond à cette adresse.", "status": 404 }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -235,7 +248,7 @@
             "properties": {
               "total": { "type": "integer", "minimum": 1, "description": "totalQuantity de la commande" },
               "used": { "type": "integer", "minimum": 0 },
-              "doorsOpenAt": { "type": ["string", "null"], "format": "date-time", "description": "startsAt − 30 min (null si la séance n'a pas de date lisible)" }
+              "doorsOpenAt": { "type": ["string", "null"], "format": "date-time", "description": "startsAt - 30 min (null si la séance n'a pas de date lisible)" }
             }
           },
           "requiresManagerCheck": {
