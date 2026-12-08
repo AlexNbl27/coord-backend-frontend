@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+  <div class="page">
     <div class="max-w-7xl mx-auto space-y-8">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -299,7 +299,7 @@
           class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           @click.self="closeDeleteModal"
         >
-          <div class="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-cinema-card border border-cinema-border p-6 space-y-4">
+          <div class="relative w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-cinema-card border border-cinema-border p-6 space-y-4">
             <button
               type="button"
               class="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-cinema-textMuted hover:text-white hover:bg-white/10 transition-colors cursor-pointer"

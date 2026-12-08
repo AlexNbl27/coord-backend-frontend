@@ -30,46 +30,51 @@
         <p class="text-center text-2xs tracking-[0.4em] text-cinema-textMuted mt-2">ÉCRAN</p>
       </div>
 
-      <div class="overflow-x-auto pb-1">
-        <div
-          ref="gridRef"
-          role="group"
-          aria-label="Plan de la salle"
-          class="w-max mx-auto space-y-1.5"
-          :class="{ 'opacity-50': disabled }"
-        >
+      <p v-if="overflowing" class="mb-2 text-center text-2xs text-cinema-textMuted">Faites glisser pour voir toute la salle.</p>
+      <div class="relative">
+        <div ref="scrollRef" class="overflow-x-auto pb-1" data-testid="seat-scroll" @scroll="updateEdges">
           <div
-            v-for="row in renderedRows"
-            :key="row.label"
+            ref="gridRef"
             role="group"
-            :aria-label="`Rangée ${row.label}`"
-            class="flex items-center gap-1"
+            aria-label="Plan de la salle"
+            class="w-max mx-auto space-y-1.5"
+            :class="{ 'opacity-50': disabled }"
           >
-            <span class="w-5 text-center text-2xs font-mono text-cinema-textMuted" aria-hidden="true">{{ row.label }}</span>
-            <template v-for="(cell, i) in row.cells" :key="`${row.label}-${i}`">
-              <span v-if="cell.kind === 'aisle'" class="w-3 sm:w-5" aria-hidden="true"></span>
-              <span v-else-if="cell.kind === 'empty'" class="w-6 h-6 sm:w-7 sm:h-7" aria-hidden="true"></span>
-              <button
-                v-else
-                type="button"
-                :data-seat="cell.id"
-                :tabindex="cell.id === focusId ? 0 : -1"
-                :aria-pressed="isSelected(cell.id) ? 'true' : 'false'"
-                :aria-disabled="disabled || isTaken(cell.id) ? 'true' : undefined"
-                :aria-label="seatAriaLabel(row.label, cell.n, cell.id)"
-                class="seat w-6 h-6 sm:w-7 sm:h-7 rounded-t-lg rounded-b-sm border text-2xs font-bold flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                :class="seatClass(cell.id)"
-                @click="toggle(cell.id)"
-                @keydown="onKeydown($event, cell.id)"
-                @focus="focusId = cell.id"
-              >
-                <span v-if="isSelected(cell.id)" aria-hidden="true">{{ cell.n }}</span>
-                <span v-else-if="isTaken(cell.id)" aria-hidden="true" class="text-cinema-textMuted/60">×</span>
-              </button>
-            </template>
-            <span class="w-5 text-center text-2xs font-mono text-cinema-textMuted" aria-hidden="true">{{ row.label }}</span>
+            <div
+              v-for="row in renderedRows"
+              :key="row.label"
+              role="group"
+              :aria-label="`Rangée ${row.label}`"
+              class="flex items-center gap-1"
+            >
+              <span class="w-5 text-center text-2xs font-mono text-cinema-textMuted" aria-hidden="true">{{ row.label }}</span>
+              <template v-for="(cell, i) in row.cells" :key="`${row.label}-${i}`">
+                <span v-if="cell.kind === 'aisle'" class="w-3 sm:w-5" aria-hidden="true"></span>
+                <span v-else-if="cell.kind === 'empty'" class="w-6 h-6 sm:w-7 sm:h-7" aria-hidden="true"></span>
+                <button
+                  v-else
+                  type="button"
+                  :data-seat="cell.id"
+                  :tabindex="cell.id === focusId ? 0 : -1"
+                  :aria-pressed="isSelected(cell.id) ? 'true' : 'false'"
+                  :aria-disabled="disabled || isTaken(cell.id) ? 'true' : undefined"
+                  :aria-label="seatAriaLabel(row.label, cell.n, cell.id)"
+                  class="seat w-6 h-6 sm:w-7 sm:h-7 rounded-t-lg rounded-b-sm border text-2xs font-bold flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  :class="seatClass(cell.id)"
+                  @click="toggle(cell.id)"
+                  @keydown="onKeydown($event, cell.id)"
+                  @focus="focusId = cell.id"
+                >
+                  <span v-if="isSelected(cell.id)" aria-hidden="true">{{ cell.n }}</span>
+                  <span v-else-if="isTaken(cell.id)" aria-hidden="true" class="text-cinema-textMuted/60">×</span>
+                </button>
+              </template>
+              <span class="w-5 text-center text-2xs font-mono text-cinema-textMuted" aria-hidden="true">{{ row.label }}</span>
+            </div>
           </div>
         </div>
+        <div v-if="edges.left" class="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-cinema-darker to-transparent" aria-hidden="true"></div>
+        <div v-if="edges.right" class="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-cinema-darker to-transparent" aria-hidden="true"></div>
       </div>
 
       <ul class="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-2xs text-cinema-textMuted" aria-label="Légende">
@@ -87,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, nextTick } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { apiClient } from '../services/apiClient';
 import {
   aisleWidth,
@@ -120,6 +125,25 @@ const loadError = ref('');
 const notice = ref('');
 const focusId = ref('');
 const gridRef = ref<HTMLElement | null>(null);
+const scrollRef = ref<HTMLElement | null>(null);
+const overflowing = ref(false);
+const edges = ref({ left: false, right: false });
+
+function updateEdges() {
+  const el = scrollRef.value;
+  if (!el) return;
+  const max = el.scrollWidth - el.clientWidth;
+  overflowing.value = max > 1;
+  edges.value = { left: el.scrollLeft > 1, right: el.scrollLeft < max - 1 };
+}
+
+async function centerSeatMap() {
+  await nextTick();
+  const el = scrollRef.value;
+  if (!el) return;
+  el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  updateEdges();
+}
 
 const renderedRows = computed(() => {
   const l = layout.value;
@@ -254,7 +278,12 @@ watch(() => props.quantity, (qty) => {
 
 watch(() => [props.slotId, props.version], () => { void reload(); });
 
-onMounted(reload);
+onMounted(() => {
+  void reload();
+  window.addEventListener('resize', updateEdges);
+});
+onUnmounted(() => window.removeEventListener('resize', updateEdges));
+watch(layout, () => { void centerSeatMap(); });
 
 defineExpose({ reload });
 </script>

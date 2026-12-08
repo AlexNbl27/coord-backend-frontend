@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+  <div class="page">
     <div class="max-w-7xl mx-auto">
       <h1 class="font-display text-3xl font-bold text-white tracking-tight">Statistiques de réservation</h1>
       <p class="text-cinema-textMuted text-sm mt-1 mb-6">Réservations, places vendues et annulations par cinéma, film et jour</p>

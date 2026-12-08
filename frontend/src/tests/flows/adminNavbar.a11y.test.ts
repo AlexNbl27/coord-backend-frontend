@@ -40,7 +40,7 @@ describe('Header du portail admin', () => {
     const { container } = render(Navbar);
     const nav = screen.getByRole('navigation', { name: /navigation principale/i });
 
-    const labels = [...nav.querySelectorAll('.md\\:flex a')].map((a) => a.textContent?.trim());
+    const labels = [...nav.querySelectorAll('.lg\\:flex a')].map((a) => a.textContent?.trim());
     expect(labels).toEqual(['Cinémas', 'Journaux', 'Statistiques']);
     expect(screen.queryByText('Films')).toBeNull();
     expect(screen.queryByRole('link', { name: /mes billets/i })).toBeNull();

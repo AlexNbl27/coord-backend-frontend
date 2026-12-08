@@ -10,7 +10,7 @@
     class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in focus:outline-none"
     @click.self="$emit('close')"
   >
-    <div class="relative w-full max-w-4xl bg-cinema-card border border-cinema-border rounded-lg shadow-2xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto overflow-x-hidden focus:outline-none" tabindex="-1">
+    <div class="relative w-full max-w-4xl bg-cinema-card border border-cinema-border rounded-lg shadow-2xl p-6 sm:p-8 max-h-[90dvh] overflow-y-auto overflow-x-hidden focus:outline-none" tabindex="-1">
       <div class="flex items-center justify-between pb-4 border-b border-cinema-border/50">
         <div>
           <h2 id="ab-metrics-modal-title" class="font-display text-xl font-bold text-white tracking-tight flex items-center gap-2">

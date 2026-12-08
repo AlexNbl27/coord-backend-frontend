@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+  <div class="page">
     <div class="max-w-7xl mx-auto space-y-6">
       <div>
         <h1 class="font-display text-3xl font-bold text-white tracking-tight">Cinémas autour de moi</h1>

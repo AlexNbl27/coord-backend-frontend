@@ -149,13 +149,21 @@
            border-b border-cinema-border/50;
   }
 
+  .page {
+    @apply flex-1 py-8 px-4 sm:px-6 lg:px-8;
+  }
+
+  .page-center {
+    @apply flex-1 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8 min-h-[calc(100dvh-4rem)];
+  }
+
   .modal-overlay {
     @apply fixed inset-0 z-50 bg-black/70 backdrop-blur-sm
            flex items-center justify-center p-4;
   }
 
   .modal-content {
-    @apply bg-cinema-card rounded-xl p-8 max-w-md w-full
+    @apply bg-cinema-card rounded-xl p-5 sm:p-8 max-w-md w-full
            shadow-cinema-lg border border-cinema-border
            transform transition-all duration-300 scale-100;
   }

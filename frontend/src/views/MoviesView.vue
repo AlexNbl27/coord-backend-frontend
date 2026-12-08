@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+  <div class="page">
     <div class="max-w-7xl mx-auto">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
@@ -128,7 +128,7 @@
         aria-labelledby="movies-preview-title"
         @click.self="selectedMovie = null"
       >
-        <div class="bg-cinema-card border border-cinema-border rounded-2xl p-6 sm:p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto relative shadow-2xl focus:outline-none" tabindex="-1">
+        <div class="bg-cinema-card border border-cinema-border rounded-2xl p-6 sm:p-8 max-w-4xl w-full max-h-[90dvh] overflow-y-auto relative shadow-2xl focus:outline-none" tabindex="-1">
           <button
             ref="movieModalCloseBtnRef"
             @click="selectedMovie = null"
