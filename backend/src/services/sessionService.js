@@ -157,7 +157,7 @@ export function verifySessionToken(token) {
       name: parsed.name,
       email: parsed.email,
       ver: Number.isInteger(parsed.ver) ? parsed.ver : 0,
-      // Moment de la connexion (absent des jetons signés avant son ajout) : sert aux actions sensibles.
+      // Login time, absent from tokens signed before it existed; used for sensitive actions.
       authAt: Number.isFinite(parsed.iat) ? parsed.iat : null
     };
   } catch {

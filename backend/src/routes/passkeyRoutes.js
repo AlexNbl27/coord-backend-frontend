@@ -27,7 +27,7 @@ const CREDENTIAL_ID_RE = /^[A-Za-z0-9_-]{16,1023}$/;
 const KNOWN_TRANSPORTS = new Set(['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb']);
 const LABEL_MAX = 64;
 const DEFAULT_LABEL = 'Passkey';
-// Ajouter un moyen de connexion exige une connexion récente : un cookie volé ne suffit pas.
+// Adding a sign-in method needs a recent login: a stolen cookie is not enough.
 export const REAUTH_WINDOW_MS = 10 * 60_000;
 export const REAUTH_REQUIRED = 'REAUTH_REQUIRED';
 
@@ -303,14 +303,14 @@ export function createPasskeyRouter(deps = {}) {
         return problem(res, 400, 'Bad Request', 'Identifiant de passkey invalide.');
       }
       const stored = await stores.credentials.findById(id);
-      // 404 aussi pour la passkey d'un autre compte : on ne confirme pas son existence.
+      // 404 for another account's passkey too, so its existence is not confirmed.
       if (!stored || stored.userId !== req.sessionUser.id) {
         return problem(res, 404, 'Not Found', 'Passkey introuvable.');
       }
       const user = await stores.users.findById(req.sessionUser.id);
       const hasFallback = Boolean(user?.passwordHash || user?.googleId);
       await stores.credentials.remove(id);
-      // Vérifié après la suppression : deux suppressions simultanées ne peuvent pas retirer les deux dernières.
+      // Counted after the delete so two concurrent deletes cannot remove the last two.
       if (!hasFallback && await stores.credentials.countByUser(req.sessionUser.id) === 0) {
         await stores.credentials.create(stored);
         return problem(res, 409, 'Conflict', 'Impossible de supprimer votre dernière passkey : aucun autre moyen de connexion.');

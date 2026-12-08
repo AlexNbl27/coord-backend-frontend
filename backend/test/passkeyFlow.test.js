@@ -300,7 +300,7 @@ test('options and login have separate rate limits', async () => {
   });
 });
 
-// Signe un cookie de session comme s'il avait été ouvert il y a `ageMs`.
+// Signs a session cookie as if it had been opened `ageMs` ago.
 function sessionOpenedAgo(user, ageMs) {
   const realNow = Date.now;
   Date.now = () => realNow() - ageMs;
