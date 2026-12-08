@@ -24,6 +24,18 @@ Accès locaux (exposés sur `127.0.0.1`) :
 - API Backend : `/api` sur chacun de ces hôtes, via nginx uniquement (le port 3000 n'est plus publié)
 - Jaeger UI : `http://127.0.0.1:16686`
 
+### Contrôle d'entrée
+
+`ENTRY_CODE_KEY` doit être défini dans `.env` (`openssl rand -hex 32`).
+
+```bash
+# compte du personnel d'un cinéma
+docker compose exec backend node scripts/create-admin.js --email agent@cineslot.test --name "Léo Garcia" \
+  --password <mot-de-passe> --role CINEMA_AGENT --cinemas cine-bellecour
+# codes d'entrée des réservations créées avant la fonctionnalité (relançable, --dry-run pour compter)
+docker compose exec -T backend node scripts/backfill-entry-codes.js
+```
+
 ## Développement local
 
 ### Backend
@@ -50,4 +62,6 @@ npm run build
 - `GET /api/slots`, `GET /api/slots/events` (SSE), `POST /api/slots/:id/reservations`, `DELETE /api/slots/:id/reservations`, `POST /api/slots/reset`, `POST /api/slots/lab`, `GET /api/slots/:id/proof` : gestion des séances et réservations.
 - `GET /api/session`, `POST /api/session/login`, `POST /api/session/logout` : gestion de session spectateur par cookie HTTP-Only signé HMAC-SHA256.
 - `GET /api/bookings/:id/ticket.pdf` : génération et téléchargement du billet PDF.
+- `POST /api/bookings/:id/cancellation`, `GET /api/my-bookings` : annulation avec motif et liste des réservations du spectateur, avec leur code d'entrée.
+- `GET /api/checkin/me`, `POST /api/checkin/lookup`, `POST /api/checkin/bookings/:id/entries`, `POST /api/checkin/bookings/:id/validation-requests` : contrôle d'entrée par le personnel du cinéma (contrat dans `docs/openapi/checkin.openapi.json`).
 - `GET /api/ab/assignment`, `POST /api/ab/exposure`, `GET /api/ab/metrics`, `POST /api/ab/simulate` : moteur de test A/B.
