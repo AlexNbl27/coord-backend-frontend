@@ -36,6 +36,20 @@ docker compose exec backend node scripts/create-admin.js --email agent@cineslot.
 docker compose exec -T backend node scripts/backfill-entry-codes.js
 ```
 
+L'écran `/checkin` (hôte du cinéma) enregistre l'entrée dès le scan d'un billet valide. Le bouton « Scanner le QR code » attend une douchette clavier : la caméra n'est pas utilisée.
+
+### Rejouer les preuves du contrat
+
+```bash
+npx @stoplight/prism-cli mock -p 4010 docs/openapi/checkin.openapi.json
+npx @stoplight/prism-cli mock -p 4011 docs/openapi/ticketing-partner.openapi.json
+npx @stoplight/prism-cli mock -p 4012 docs/openapi/bookings.openapi.json
+bash tests/checkin-contract.sh          # ou : pwsh tests/checkin-contract.ps1
+npx @redocly/cli lint docs/openapi/*.openapi.json
+```
+
+Front branché sur le mock : `cd frontend && CHECKIN_MOCK=1 npm run dev` (`CHECKIN_MOCK_ROLE=CINEMA_ADMIN` pour le rôle responsable). Résultats attendus et rapports : `CONTROLE.md`.
+
 ## Développement local
 
 ### Backend
