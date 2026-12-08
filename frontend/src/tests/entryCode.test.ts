@@ -13,7 +13,7 @@ describe('entryCode', () => {
     expect(isCompleteEntryCode(code)).toBe(true);
   });
 
-  it('4821 est incomplet (le 1 ne fait pas partie de l’alphabet)', () => {
+  it("4821 est incomplet (le 1 ne fait pas partie de l'alphabet)", () => {
     expect(cleanEntryCode('4821')).toBe('482');
     expect(isCompleteEntryCode('482')).toBe(false);
   });

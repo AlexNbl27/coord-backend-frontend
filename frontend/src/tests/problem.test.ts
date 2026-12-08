@@ -4,8 +4,8 @@ import { problemError } from './fixtures/checkin';
 
 describe('readProblem', () => {
   it('reprend type, title et detail du problem+json', () => {
-    const problem = readProblem(problemError(410, { type: '/errors/cancelled', title: 'Annulée.', detail: 'Orientez vers l’accueil.' }));
-    expect(problem).toMatchObject({ status: 410, type: '/errors/cancelled', title: 'Annulée.', detail: 'Orientez vers l’accueil.' });
+    const problem = readProblem(problemError(410, { type: '/errors/cancelled', title: 'Annulée.', detail: "Orientez vers l'accueil." }));
+    expect(problem).toMatchObject({ status: 410, type: '/errors/cancelled', title: 'Annulée.', detail: "Orientez vers l'accueil." });
   });
 
   it('about:blank : type et titre déduits du statut, detail ignoré', () => {

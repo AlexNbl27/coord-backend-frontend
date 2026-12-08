@@ -13,7 +13,7 @@ vi.mock('@/composables/useMovies', () => ({ useMovies: () => ({ fetchMovies: vi.
 
 const stored = () => localStorage.getItem('cineslot_my_bookings') ?? '';
 
-describe('ReservationsView · code d’entrée', () => {
+describe("ReservationsView · code d'entrée", () => {
   beforeEach(() => {
     get.mockReset();
     localStorage.clear();

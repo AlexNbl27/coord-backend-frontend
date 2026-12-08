@@ -13,8 +13,8 @@ const FALLBACKS: Record<number, [string, string]> = {
   401: ['/errors/session', 'Reconnectez-vous'],
   403: ['/errors/forbidden', "Vous n'avez pas accès à cette action."],
   404: ['/errors/not-found', 'Introuvable.'],
-  409: ['/errors/conflict', 'Action impossible dans l’état actuel du billet.'],
-  410: ['/errors/expired', "Cette séance n'est plus accessible."],
+  409: ['/errors/conflict', "Action impossible dans l'état actuel du billet."],
+  410: ['/errors/expired', "Ce billet n'est plus valable."],
   429: ['/errors/too-many-attempts', 'Trop de codes incorrects. Réessayez dans une minute.'],
 };
 
