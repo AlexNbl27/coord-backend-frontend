@@ -8,3 +8,10 @@ id = "medislot-partner-secret"
 description = "Secret partenaire MediSlot (préfixe mslt_), visible même minifié dans un bundle"
 regex = '''mslt_[A-Za-z0-9]{32}'''
 keywords = ["mslt_"]
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Mots de passe fictifs des tests de session"
+paths = ['''(^|/)backend/test/sessionAuth\.test\.js$''']
