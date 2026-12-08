@@ -25,8 +25,11 @@ test('sessionService: password hash round-trip', async () => {
 });
 
 test('sessionService: session token round-trip, tampered and expired', () => {
+  const before = Date.now();
   const token = signSessionToken(USER);
-  assert.deepEqual(verifySessionToken(token), { ...USER, ver: 0 });
+  const { authAt, ...claims } = verifySessionToken(token);
+  assert.deepEqual(claims, { ...USER, ver: 0 });
+  assert.ok(authAt >= before && authAt <= Date.now());
 
   const [payload, sig] = token.split('.');
   const forged = Buffer.from(JSON.stringify({ sub: 'admin', exp: Date.now() + 1e6 })).toString('base64url');
@@ -67,13 +70,14 @@ function createUserStore() {
   };
 }
 
-function createTestApp(users, mails, { loginLimiter = (_req, _res, next) => next() } = {}) {
+function createTestApp(users, mails, { loginLimiter = (_req, _res, next) => next(), passkeys = { deleteMany: async () => ({ deletedCount: 0 }) } } = {}) {
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
   app.use(createAttachSession(users));
   app.use('/api/session', createSessionRouter({
     users,
+    passkeys,
     sendPasswordResetEmail: async (to, link) => mails.push({ to, link }),
     authLimiter: (_req, _res, next) => next(),
     loginLimiter
@@ -126,7 +130,9 @@ test('sessionRoutes: register, duplicate, login and session', async () => {
 test('sessionRoutes: forgot/reset password flow', async () => {
   const users = createUserStore();
   const mails = [];
-  await withServer(createTestApp(users, mails), async ({ post, get }) => {
+  const passkeyDeletions = [];
+  const passkeys = { deleteMany: async (filter) => { passkeyDeletions.push(filter); return { deletedCount: 1 }; } };
+  await withServer(createTestApp(users, mails, { passkeys }), async ({ post, get }) => {
     const reg = await post('/register', { email: 'ada@cineslot.test', name: 'Ada', password: 'ancien-mdp-12' });
     const oldCookie = reg.headers.get('set-cookie').split(';')[0];
     assert.equal((await (await get(oldCookie)).json()).authenticated, true);
@@ -144,6 +150,7 @@ test('sessionRoutes: forgot/reset password flow', async () => {
     assert.equal((await post('/reset-password', { token: 'faux', password: 'nouveau-mdp-12' })).status, 400);
     assert.equal((await post('/reset-password', { token, password: 'nouveau-mdp-12' })).status, 204);
     assert.equal((await post('/reset-password', { token, password: 'encore-un-mdp' })).status, 400, 'single use');
+    assert.deepEqual(passkeyDeletions, [{ userId: users.docs[0]._id }], 'reset deletes the passkeys of the account');
     assert.equal((await (await get(oldCookie)).json()).authenticated, false, 'reset revokes old sessions');
 
     assert.equal((await post('/login', { email: 'ada@cineslot.test', password: 'ancien-mdp-12' })).status, 401);

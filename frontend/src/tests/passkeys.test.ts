@@ -6,6 +6,7 @@ import {
   cancelPendingPasskey,
   createPasskey,
   loginWithPasskey,
+  isReauthRequired,
   passkeyErrorMessage,
 } from '../services/passkeys';
 import PasskeyManager from '../components/PasskeyManager.vue';
@@ -105,6 +106,12 @@ describe('passkeys service', () => {
     expect(error.name).toBe('AbortError');
     expect(passkeyErrorMessage(error)).toBe('');
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('recognises the recent-login requirement of the back', () => {
+    expect(isReauthRequired({ response: { status: 403, data: { code: 'REAUTH_REQUIRED' } } })).toBe(true);
+    expect(isReauthRequired({ response: { status: 403, data: {} } })).toBe(false);
+    expect(isReauthRequired(new DOMException('x', 'NotAllowedError'))).toBe(false);
   });
 
   it('maps browser and back errors to readable messages', () => {
