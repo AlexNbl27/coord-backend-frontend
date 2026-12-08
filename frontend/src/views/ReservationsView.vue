@@ -1,6 +1,6 @@
 <template>
-  <div class="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
-    <div class="max-w-7xl mx-auto">
+  <div class="page flex flex-col">
+    <div class="max-w-7xl mx-auto w-full flex-1 flex flex-col">
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
@@ -12,30 +12,16 @@
           </p>
         </div>
 
-        <div class="flex items-center gap-2 bg-cinema-card/80 p-1 rounded-xl border border-cinema-border/50 backdrop-blur-sm self-start sm:self-auto" role="group" aria-label="Filtrer les réservations par statut">
+        <div class="flex flex-wrap items-center gap-1 bg-cinema-card/80 p-1 rounded-xl border border-cinema-border/50 backdrop-blur-sm self-start sm:self-auto" role="group" aria-label="Filtrer les réservations par statut">
           <button
-            @click="filter = 'ALL'"
-            :aria-pressed="filter === 'ALL' ? 'true' : 'false'"
-            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
-            :class="filter === 'ALL' ? 'bg-accent-gold text-cinema-dark shadow-sm' : 'text-cinema-textMuted hover:text-white'"
+            v-for="option in STAGE_FILTERS"
+            :key="option.value"
+            @click="filter = option.value"
+            :aria-pressed="filter === option.value ? 'true' : 'false'"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+            :class="filter === option.value ? 'bg-accent-gold text-cinema-dark shadow-sm' : 'text-cinema-textMuted hover:text-white'"
           >
-            Toutes ({{ bookings.length }})
-          </button>
-          <button
-            @click="filter = 'ACTIVE'"
-            :aria-pressed="filter === 'ACTIVE' ? 'true' : 'false'"
-            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
-            :class="filter === 'ACTIVE' ? 'bg-emerald-500 text-cinema-dark shadow-sm' : 'text-cinema-textMuted hover:text-white'"
-          >
-            Actives ({{ activeBookingsCount }})
-          </button>
-          <button
-            @click="filter = 'CANCELLED'"
-            :aria-pressed="filter === 'CANCELLED' ? 'true' : 'false'"
-            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
-            :class="filter === 'CANCELLED' ? 'bg-red-500/80 text-white shadow-sm' : 'text-cinema-textMuted hover:text-white'"
-          >
-            Annulées ({{ cancelledCount }})
+            {{ option.label }} ({{ stageCounts[option.value] }})
           </button>
         </div>
       </div>
@@ -65,10 +51,10 @@
       <!-- Empty State -->
       <div
         v-if="displayedBookings.length === 0"
-        class="bg-cinema-card/50 border border-cinema-border/50 rounded-2xl p-12 text-center max-w-xl mx-auto backdrop-blur-sm"
+        class="bg-cinema-card/50 border border-cinema-border/50 rounded-2xl p-6 sm:p-12 text-center max-w-xl w-full mx-auto my-auto backdrop-blur-sm"
       >
         <h2 class="text-xl font-bold text-white mb-2">
-          {{ filter === 'ALL' ? 'Aucune réservation enregistrée' : filter === 'ACTIVE' ? 'Aucune séance active' : 'Aucune réservation annulée' }}
+          {{ EMPTY_TITLES[filter] }}
         </h2>
         <p class="text-cinema-textMuted text-sm mb-6 max-w-md mx-auto">
           {{ filter === 'ALL' ? 'Vous n\'avez pas encore réservé de billet. Découvrez notre programmation et réservez votre fauteuil en quelques clics !' : 'Toutes vos réservations à venir apparaîtront ici.' }}
@@ -103,13 +89,7 @@
             
             <div class="absolute top-3 left-3 z-10">
               <span
-                v-if="booking.status === 'ACTIVE'"
-                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500 text-cinema-dark shadow-md"
-              >
-                Billet Valide
-              </span>
-              <span
-                v-else-if="booking.status === 'PENDING_SYNC'"
+                v-if="booking.status === 'PENDING_SYNC'"
                 class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-cinema-dark shadow-md"
               >
                 En attente de synchronisation
@@ -122,9 +102,13 @@
               </span>
               <span
                 v-else
-                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-red-600 text-white shadow-md"
+                data-testid="stage-badge"
+                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shadow-md"
+                :class="STAGE_BADGES[stageOf(booking)].class"
               >
-                Annulé
+                <VerdictIcon v-if="STAGE_BADGES[stageOf(booking)].icon" :kind="STAGE_BADGES[stageOf(booking)].icon!" class="w-3.5 h-3.5" />
+                <span v-else class="w-2 h-2 rounded-full bg-cinema-dark/70" aria-hidden="true"></span>
+                {{ STAGE_BADGES[stageOf(booking)].label }}
               </span>
             </div>
           </div>
@@ -231,7 +215,7 @@
 
                 <div class="w-full md:w-auto md:shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-cinema-border/20 flex justify-end">
                   <button
-                    v-if="isActive(booking) && !hasEntered(booking)"
+                    v-if="isActive(booking) && stageOf(booking) === 'upcoming'"
                     @click="confirmCancel(booking)"
                     :disabled="cancellingSlotId === booking.slotId"
                     :aria-label="`Annuler ma réservation pour le film ${booking.movieTitle}, séance du ${formatDateTime(booking.startsAt)}`"
@@ -239,8 +223,14 @@
                   >
                     <span>{{ cancellingSlotId === booking.slotId ? 'Annulation...' : 'Annuler ma réservation' }}</span>
                   </button>
+                  <p
+                    v-else-if="isActive(booking)"
+                    class="text-xs text-cinema-textMuted whitespace-nowrap"
+                  >
+                    Annulation impossible : {{ stageOf(booking) === 'entered' ? 'entrée déjà validée' : 'séance passée' }}
+                  </p>
                   <button
-                    v-else-if="!isActive(booking)"
+                    v-else
                     @click="deleteFromHistory(booking.bookingId)"
                     :aria-label="`Supprimer de mon historique le billet pour ${booking.movieTitle}`"
                     class="w-full md:w-auto px-3.5 py-2 rounded-xl text-xs font-medium text-cinema-textMuted hover:text-white bg-cinema-darker/50 hover:bg-cinema-darker border border-cinema-border/40 transition-all cursor-pointer whitespace-nowrap"
@@ -277,7 +267,7 @@
               </div>
               <span class="text-[10px] font-mono text-cinema-textMuted uppercase tracking-wider">Code d'entrée</span>
               <span class="font-mono text-sm font-bold text-white tracking-wider whitespace-nowrap select-all mt-0.5">{{ formatEntryCode(booking.entryCode!) }}</span>
-              <span v-if="booking.entries" class="text-[11px] font-semibold text-accent-gold mt-1 max-w-[9rem]">{{ entriesLabel(booking.entries) }}</span>
+              <EntryDots v-if="booking.entries" :used="booking.entries.used" :total="booking.entries.total" class="mt-2 text-accent-gold" />
             </template>
             <span v-else-if="isActive(booking)" class="text-[11px] text-cinema-textMuted max-w-[8rem]">Code d'entrée bientôt disponible</span>
           </div>
@@ -303,7 +293,7 @@
         class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 focus:outline-none"
         @click.self="showConfirmModal = false"
       >
-        <div class="bg-cinema-card border border-cinema-border rounded-2xl p-6 sm:p-8 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl">
+        <div class="bg-cinema-card border border-cinema-border rounded-2xl p-6 sm:p-8 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl">
           <div class="w-12 h-12 mx-auto mb-4 bg-red-950/60 rounded-full flex items-center justify-center border border-red-500/30 text-red-400 text-xl font-bold" aria-hidden="true">
             !
           </div>
@@ -365,7 +355,7 @@
 
 <script setup lang="ts">
 import QRCode from 'qrcode';
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useReservations, type CancellationReason, type UserBooking } from '../composables/useReservations';
 import { formatEntryCode } from '../services/entryCode';
 import { useMovies } from '../composables/useMovies';
@@ -374,10 +364,13 @@ import { useConnectionStore } from '../stores/connection';
 import { useAccessibleDialog } from '../composables/useAccessibleDialog';
 import { currentHostContext, isValidSlug, tenantUrl } from '../services/tenant';
 import TicketPdfButton from '../components/TicketPdfButton.vue';
+import EntryDots from '../components/EntryDots.vue';
+import VerdictIcon from '../components/VerdictIcon.vue';
+import { bookingStage, STAGE_FILTERS, type BookingStage } from '../services/bookingStage';
+import type { VerdictKind } from '../services/checkinVerdict';
 
 const {
   bookings,
-  activeBookingsCount,
   cancelBooking,
   cancelWithReason,
   deleteFromHistory,
@@ -408,7 +401,13 @@ onMounted(() => {
   if (moviesStore.movies.length === 0) {
     void fetchMovies();
   }
+  clock = setInterval(() => {
+    now.value = Date.now();
+  }, 60_000);
 });
+
+let clock: ReturnType<typeof setInterval> | undefined;
+onUnmounted(() => clearInterval(clock));
 
 const posterFor = (booking: UserBooking): string | undefined => {
   if (booking.poster) return booking.poster;
@@ -416,7 +415,7 @@ const posterFor = (booking: UserBooking): string | undefined => {
   return moviesStore.movies.find((m) => m.title.trim().toLowerCase() === title)?.poster;
 };
 
-const filter = ref<'ALL' | 'ACTIVE' | 'CANCELLED'>('ALL');
+const filter = ref<BookingStage | 'ALL'>('ALL');
 const cancellingSlotId = ref<string | null>(null);
 const showConfirmModal = ref(false);
 const selectedForCancel = ref<UserBooking | null>(null);
@@ -424,10 +423,24 @@ const cancelReason = ref<CancellationReason | ''>('');
 const cancelComment = ref('');
 
 const isActive = (booking: UserBooking) => booking.status === 'ACTIVE' || booking.status === 'PENDING_SYNC';
-const hasEntered = (booking: UserBooking) => (booking.entries?.used ?? 0) > 0;
 
-const entriesLabel = ({ total, used }: { total: number; used: number }) =>
-  `Valable pour ${total} entrée${total > 1 ? 's' : ''} (${used} utilisée${used > 1 ? 's' : ''})`;
+const now = ref(Date.now());
+const stageOf = (booking: UserBooking) => bookingStage(booking, now.value);
+
+const STAGE_BADGES: Record<BookingStage, { label: string; class: string; icon?: VerdictKind }> = {
+  upcoming: { label: 'À venir', class: 'bg-emerald-500 text-cinema-dark' },
+  entered: { label: 'Entrée validée', class: 'bg-accent-gold text-cinema-dark', icon: 'valid' },
+  past: { label: 'Passée', class: 'bg-cinema-border text-white', icon: 'early' },
+  cancelled: { label: 'Annulée', class: 'bg-red-600 text-white', icon: 'invalid' },
+};
+
+const EMPTY_TITLES: Record<BookingStage | 'ALL', string> = {
+  ALL: 'Aucune réservation enregistrée',
+  upcoming: 'Aucune séance à venir',
+  entered: 'Aucune entrée validée',
+  past: 'Aucune séance passée',
+  cancelled: 'Aucune réservation annulée',
+};
 
 const confirmModalRef = ref<HTMLElement | null>(null);
 const keepButtonRef = ref<HTMLButtonElement | null>(null);
@@ -444,19 +457,15 @@ useAccessibleDialog({
 const toastMessage = ref('');
 const toastType = ref<'success' | 'error'>('success');
 
-const cancelledCount = computed(() => {
-  return bookings.value.filter(b => b.status === 'CANCELLED' || b.status === 'CANCELLED_PENDING_SYNC').length;
+const stageCounts = computed(() => {
+  const counts: Record<BookingStage | 'ALL', number> = { ALL: bookings.value.length, upcoming: 0, entered: 0, past: 0, cancelled: 0 };
+  for (const b of bookings.value) counts[stageOf(b)] += 1;
+  return counts;
 });
 
-const displayedBookings = computed(() => {
-  if (filter.value === 'ACTIVE') {
-    return bookings.value.filter(b => b.status === 'ACTIVE' || b.status === 'PENDING_SYNC');
-  }
-  if (filter.value === 'CANCELLED') {
-    return bookings.value.filter(b => b.status === 'CANCELLED' || b.status === 'CANCELLED_PENDING_SYNC');
-  }
-  return bookings.value;
-});
+const displayedBookings = computed(() =>
+  filter.value === 'ALL' ? bookings.value : bookings.value.filter((b) => stageOf(b) === filter.value),
+);
 
 const confirmCancel = (booking: UserBooking) => {
   selectedForCancel.value = booking;

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import ReservationsView from '@/views/ReservationsView.vue';
@@ -19,6 +19,12 @@ describe('ReservationsView · annulation avec motif', () => {
     localStorage.clear();
     useReservations().bookings.value = [];
     document.body.innerHTML = '';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-08T18:00:00+01:00'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('annule avec un motif de la liste fermée', async () => {

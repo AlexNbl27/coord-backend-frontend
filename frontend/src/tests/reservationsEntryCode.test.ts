@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
 import ReservationsView from '@/views/ReservationsView.vue';
 import { useReservations } from '@/composables/useReservations';
 import { expectNoA11yViolations } from './setup';
@@ -19,6 +20,12 @@ describe("ReservationsView · code d'entrée", () => {
     localStorage.clear();
     useReservations().bookings.value = [];
     document.body.innerHTML = '';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-08T18:00:00+01:00'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('garde le code reçu à la réservation en mémoire, jamais dans le localStorage', () => {
@@ -55,7 +62,10 @@ describe("ReservationsView · code d'entrée", () => {
     useReservations().bookings.value = [myBooking({ entries: { total: 4, used: 1 } })];
     const { container } = render(ReservationsView);
     expect(screen.getByText('K7QM 3XWP 9TDA')).toBeTruthy();
-    expect(screen.getByText('Valable pour 4 entrées (1 utilisée)')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '1 entrée utilisée sur 4' })).toBeTruthy();
+    expect(screen.getAllByTestId('entry-dot').filter((dot) => dot.dataset.used === 'true')).toHaveLength(1);
+    expect(screen.getByText('Annulation impossible : entrée déjà validée')).toBeTruthy();
+    expect(screen.getByTestId('stage-badge').textContent).toContain('Entrée validée');
     expect(container.querySelectorAll('svg rect').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /annuler ma réservation/i })).toBeNull();
     await expectNoA11yViolations(container);
@@ -66,5 +76,32 @@ describe("ReservationsView · code d'entrée", () => {
     const { container } = render(ReservationsView);
     expect(container.querySelectorAll('svg rect').length).toBe(0);
     expect(screen.getByText("Code d'entrée bientôt disponible")).toBeTruthy();
+  });
+
+  it('séance passée : badge « Passée » et Annuler remplacé par la raison', () => {
+    vi.setSystemTime(new Date('2026-12-08T21:01:00+01:00'));
+    useReservations().bookings.value = [myBooking()];
+    render(ReservationsView);
+    expect(screen.getByTestId('stage-badge').textContent).toContain('Passée');
+    expect(screen.queryByRole('button', { name: /annuler ma réservation/i })).toBeNull();
+    expect(screen.getByText('Annulation impossible : séance passée')).toBeTruthy();
+  });
+
+  it('filtres par statut avec compteurs', async () => {
+    useReservations().bookings.value = [
+      myBooking({ bookingId: 'a', movieTitle: 'Dune' }),
+      myBooking({ bookingId: 'b', movieTitle: 'Alien', entries: { total: 4, used: 2 } }),
+      myBooking({ bookingId: 'c', movieTitle: 'Heat', startsAt: '2026-12-01T20:30:00+01:00' }),
+      myBooking({ bookingId: 'd', movieTitle: 'Brazil', status: 'CANCELLED', entryCode: null }),
+    ];
+    render(ReservationsView);
+    for (const label of ['Toutes (4)', 'À venir (1)', 'Entrées (1)', 'Passées (1)', 'Annulées (1)']) {
+      expect(screen.getByRole('button', { name: label })).toBeTruthy();
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Passées (1)' }));
+    expect(screen.getByRole('heading', { name: 'Heat' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Dune' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Entrées (1)' }));
+    expect(screen.getByRole('heading', { name: 'Alien' })).toBeTruthy();
   });
 });
