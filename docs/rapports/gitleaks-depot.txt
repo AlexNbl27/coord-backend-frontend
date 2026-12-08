@@ -77,3 +77,7 @@ Fingerprint: 97e855435547877b21bd6a568b4b7874eafe8c96:backend/test/sessionAuth.t
 9:23AM INF 161 commits scanned.
 9:23AM INF scanned ~3487725 bytes (3.49 MB) in 399ms
 9:23AM WRN leaks found: 8
+
+### frontend/dist reconstruit apres B8 (feat/checkin-backend 827efc4) avec .gitleaks.toml
+10:42AM INF scanned ~747617 bytes (747.62 KB) in 220ms
+10:42AM INF no leaks found

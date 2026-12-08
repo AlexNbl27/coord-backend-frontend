@@ -44,7 +44,7 @@ Contrats : `docs/openapi/checkin.openapi.json` (Prism 4010), `docs/openapi/ticke
 | 10 | Annulation sans motif encadré, ou sur la réservation d'un autre | motif en liste fermée, corps fermé, 404 si la réservation n'est pas la sienne (contrat `bookings` + back) |
 | 11 | Le statut côté spectateur révèlerait le lieu ou l'agent | `my-bookings` ne renvoie que les compteurs et le statut |
 | 12 | QR du projet contenant le `bookingId` brut | QR contenant le code dérivé (back, `ticketPdfRenderer.js`) |
-| 13 | Polices externes et CSP permissive (schéma p.4) | polices locales et CSP restreinte (B8), sinon limite connue |
+| 13 | Polices externes et CSP permissive (schéma p.4) | polices locales `@fontsource` (Inter, Playfair Display) importées dans `frontend/src/style.css`, plus aucune référence à Google dans le front ni dans `dist` ; CSP restreinte dans `frontend/nginx/security-headers*.conf` : `font-src 'self' data:`, `script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'` (B8) |
 
 ## 3. Preuves
 
@@ -128,7 +128,7 @@ Exercice fait **hors du dépôt**, dans une copie de `frontend/` (`~/Travail/Yno
 
 **Sur le vrai dépôt**, avec `.gitleaks.toml` (copié à la racine) : sortie dans `docs/rapports/gitleaks-depot.txt`.
 
-- `frontend/dist` : **0 fuite**.
+- `frontend/dist`, reconstruit après B8 (polices locales, `feat/checkin-backend` `827efc4`) : **0 fuite** (environ 748 Ko scannés).
 - Historique : 0 fuite pour la règle `mslt_`. Il reste 8 alertes `generic-api-key`, qui sont des faux positifs : ce sont les mots de passe fictifs des tests (`nouveau-mdp-12`, `ancien-mdp-12`…) dans `backend/test/sessionAuth.test.js`.
 
 ## 4. Limites connues
@@ -136,6 +136,7 @@ Exercice fait **hors du dépôt**, dans une copie de `frontend/` (`~/Travail/Yno
 - La limite d'essais est gardée en mémoire, par worker du cluster : avec N workers, un attaquant dispose au pire de N fois la limite.
 - Il n'y a pas de transaction Mongo (instance seule) : on utilise des mises à jour conditionnelles atomiques.
 - Changer `ENTRY_CODE_KEY` invalide tous les codes déjà émis.
+- Les commandes créées avant la fonctionnalité n'ont pas de code : il faut lancer une fois le rattrapage, `docker compose exec -T backend node scripts/backfill-entry-codes.js` (`backend/scripts/backfill-entry-codes.js`, testé par `backend/test/entryCodeBackfill.test.js`).
 - Un rejeu (même `Idempotency-Key`) après une annulation ou une expiration répond 410, et non 200.
 - Si l'audit échoue après une entrée comptée, la réponse est un 500 ; le rejeu renvoie alors 200.
 - Les mocks Prism ne vérifient ni la valeur du cookie, ni l'état : n'importe quel `cineslot_session` passe.
