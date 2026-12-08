@@ -50,6 +50,12 @@ const groupBooking = (overrides = {}) => booking(GROUP_ID, {
   ...overrides
 });
 
+function valueOf(doc, operand) {
+  if (typeof operand === 'string') return doc[operand.slice(1)];
+  const [field, fallback] = operand.$ifNull;
+  return valueOf(doc, field) ?? fallback;
+}
+
 function memoryBookings(initial) {
   const docs = initial.map((doc) => structuredClone(doc));
   const matches = (doc, filter) => (filter._id === undefined || doc._id === filter._id)
@@ -80,7 +86,8 @@ function memoryBookings(initial) {
           const doc = docs.find((d) => matches(d, filter));
           if (!doc || doc.status !== filter.status) return null;
           if (doc.entryKeys.some((e) => e.key === filter['entryKeys.key'].$ne)) return null;
-          if ((doc.entriesUsed ?? 0) >= doc.totalQuantity) return null;
+          const [used, total] = filter.$expr.$lt.map((operand) => valueOf(doc, operand));
+          if (!(used < total)) return null;
           doc.entriesUsed = (doc.entriesUsed ?? 0) + update.$inc.entriesUsed;
           doc.lastEntryAt = update.$set.lastEntryAt;
           doc.entryKeys.push(update.$push.entryKeys);
@@ -275,6 +282,22 @@ test('checkin: one scan admits one person, the 5th scan of 4 seats is 409 alread
   assert.deepEqual(audits[0].details.target, { type: 'booking', id: GROUP_ID, cinemaSlug: SLUG });
   assert.equal(audits[0].action, 'CHECKIN_ENTRY');
   assert.equal(audits[0].details.after.entryNumber, 1);
+});
+
+test('checkin: a legacy booking without totalQuantity admits one person', async () => {
+  const legacy = booking(STANDARD_ID);
+  delete legacy.totalQuantity;
+  delete legacy.entriesUsed;
+  const { app } = createApp({ bookings: [legacy] });
+  const code = deriveEntryCode(STANDARD_ID);
+  await withServer(app, async (call) => {
+    const first = await enter(call, STANDARD_ID, code);
+    assert.equal(first.status, 200);
+    assert.equal(first.body.status, 'FULLY_ENTERED');
+    const second = await enter(call, STANDARD_ID, code);
+    assert.equal(second.status, 409);
+    assert.equal(second.body.type, '/errors/already-used');
+  });
 });
 
 test('checkin: the same idempotency key admits once and replays the first answer', async () => {

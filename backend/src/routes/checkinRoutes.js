@@ -2,13 +2,13 @@ import { Router } from 'express';
 import { auditRequest } from '../events/audit.js';
 import { Cinema } from '../models/Cinema.js';
 import { hashEntryCode, isValidEntryCode } from '../services/entryCodeService.js';
+import { doorsOpenAt, isExpired, startsAtOf } from '../services/entryWindow.js';
 import { getTenantModels } from '../tenancy/index.js';
+import { createProblemSender } from '../utils/problem.js';
 import { formatTicketTime } from '../utils/ticketFormatters.js';
 
-export const CHECKIN_STAFF_ROLES = ['CINEMA_ADMIN', 'CINEMA_AGENT'];
-export const REDUCED_CATEGORIES = new Set(['YOUTH', 'SENIOR', 'CHILD']);
-export const DOORS_OPEN_BEFORE_MS = 30 * 60 * 1000;
-export const ACCESS_ENDS_AFTER_MS = 30 * 60 * 1000;
+const CHECKIN_STAFF_ROLES = ['CINEMA_ADMIN', 'CINEMA_AGENT'];
+const REDUCED_CATEGORIES = new Set(['YOUTH', 'SENIOR', 'CHILD']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PROBLEMS = {
@@ -23,15 +23,9 @@ const PROBLEMS = {
   'too-many-attempts': [429, 'Trop de codes incorrects. Réessayez dans une minute.']
 };
 
-export function checkinProblem(res, kind, { title, detail } = {}) {
-  const [status, defaultTitle] = PROBLEMS[kind];
-  const body = { type: `/errors/${kind}`, title: title ?? defaultTitle, status };
-  if (detail) body.detail = detail;
-  body.message = detail ?? body.title;
-  return res.status(status).type('application/problem+json').json(body);
-}
+const checkinProblem = createProblemSender(PROBLEMS);
 
-export function createFailureLimiter({ max = 10, windowMs = 60_000, now = () => Date.now() } = {}) {
+function createFailureLimiter({ max = 10, windowMs = 60_000, now = () => Date.now() } = {}) {
   const buckets = new Map();
   const live = (id) => {
     const bucket = buckets.get(id);
@@ -57,23 +51,8 @@ export function createFailureLimiter({ max = 10, windowMs = 60_000, now = () => 
   };
 }
 
-function startsAtOf(booking) {
-  const date = new Date(booking.startsAt);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-export function requiresManagerCheck(booking) {
+function requiresManagerCheck(booking) {
   return (booking.tickets ?? []).some((line) => REDUCED_CATEGORIES.has(line.category));
-}
-
-export function doorsOpenAt(booking) {
-  const startsAt = startsAtOf(booking);
-  return startsAt ? new Date(startsAt.getTime() - DOORS_OPEN_BEFORE_MS) : null;
-}
-
-export function isExpired(booking, now) {
-  const startsAt = startsAtOf(booking);
-  return Boolean(startsAt) && now.getTime() > startsAt.getTime() + ACCESS_ENDS_AFTER_MS;
 }
 
 export function toCheckinBooking(booking) {
@@ -112,7 +91,7 @@ function isCodeBody(body) {
     && Object.keys(body).length === 1 && isValidEntryCode(body.code);
 }
 
-export function requireCheckinStaff(req, res, next) {
+function requireCheckinStaff(req, res, next) {
   if (!req.tenant?.db) {
     return checkinProblem(res, 'not-found', { title: 'Aucun cinéma ne correspond à cette adresse.' });
   }
@@ -258,7 +237,7 @@ export function createCheckinRouter(deps = {}) {
           entryCodeHash,
           status: 'CONFIRMED',
           'entryKeys.key': { $ne: key },
-          $expr: { $lt: [{ $ifNull: ['$entriesUsed', 0] }, '$totalQuantity'] }
+          $expr: { $lt: [{ $ifNull: ['$entriesUsed', 0] }, { $ifNull: ['$totalQuantity', 1] }] }
         },
         { $inc: { entriesUsed: 1 }, $set: { lastEntryAt: now }, $push: { entryKeys: { key, at: now } } },
         { new: true, projection: { entriesUsed: 1, totalQuantity: 1 } }
