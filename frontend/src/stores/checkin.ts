@@ -140,6 +140,8 @@ export const useCheckinStore = defineStore('checkin', () => {
   async function enter(now: () => number = Date.now): Promise<void> {
     const current = booking.value;
     if (!current || pending.value || throttled.value) return;
+    // A stray key press on the validate button while the green screen is up must not admit a second person.
+    if (verdict.value?.kind === 'valid' || current.entries.used >= current.entries.total) return;
     const key = retryKey?.bookingId === current.id ? retryKey.key : crypto.randomUUID();
     retryKey = { bookingId: current.id, key };
     pending.value = true;

@@ -101,10 +101,20 @@ describe('CheckinBookingView', () => {
     post.mockResolvedValueOnce(entered(2, 2));
     await validate();
     await screen.findByTestId('checkin-verdict');
+    useCheckinStore().dismiss();
     post.mockResolvedValueOnce(entered(3, 1));
     await useCheckinStore().enter();
     const [first, second] = idempotencyKeys();
     expect(first).not.toBe(second);
+  });
+
+  it("pendant l'écran vert, un second appui sur Valider n'enregistre pas d'autre entrée", async () => {
+    await open('CINEMA_ADMIN');
+    post.mockResolvedValueOnce(entered(2, 2));
+    await validate();
+    await screen.findByTestId('checkin-verdict');
+    await useCheckinStore().enter();
+    expect(post.mock.calls.filter(([url]) => String(url).endsWith('/entries'))).toHaveLength(1);
   });
 
   it('garde la même clé pour relancer après une coupure réseau', async () => {
