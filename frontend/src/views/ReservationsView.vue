@@ -231,7 +231,7 @@
 
                 <div class="w-full md:w-auto md:shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-cinema-border/20 flex justify-end">
                   <button
-                    v-if="booking.status === 'ACTIVE' || booking.status === 'PENDING_SYNC'"
+                    v-if="isActive(booking) && !hasEntered(booking)"
                     @click="confirmCancel(booking)"
                     :disabled="cancellingSlotId === booking.slotId"
                     :aria-label="`Annuler ma réservation pour le film ${booking.movieTitle}, séance du ${formatDateTime(booking.startsAt)}`"
@@ -240,7 +240,7 @@
                     <span>{{ cancellingSlotId === booking.slotId ? 'Annulation...' : 'Annuler ma réservation' }}</span>
                   </button>
                   <button
-                    v-else
+                    v-else-if="!isActive(booking)"
                     @click="deleteFromHistory(booking.bookingId)"
                     :aria-label="`Supprimer de mon historique le billet pour ${booking.movieTitle}`"
                     class="w-full md:w-auto px-3.5 py-2 rounded-xl text-xs font-medium text-cinema-textMuted hover:text-white bg-cinema-darker/50 hover:bg-cinema-darker border border-cinema-border/40 transition-all cursor-pointer whitespace-nowrap"
@@ -254,28 +254,32 @@
           </div>
 
           <!-- QR Code Section -->
-          <div class="flex flex-col items-center justify-center p-4 sm:p-6 bg-cinema-darker/60 border-t lg:border-t-0 lg:border-l border-cinema-border/40 shrink-0 text-center" aria-hidden="true">
-            <div class="p-2.5 bg-white rounded-xl shadow-md mb-2">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                class="w-20 h-20"
-                :viewBox="`0 0 ${qrCodes.get(booking.bookingId)?.size ?? 0} ${qrCodes.get(booking.bookingId)?.size ?? 0}`"
-                shape-rendering="crispEdges"
-                aria-hidden="true"
-              >
-                <rect
-                  v-for="(cell, idx) in qrCodes.get(booking.bookingId)?.cells ?? []"
-                  :key="idx"
-                  :x="cell.x"
-                  :y="cell.y"
-                  width="1"
-                  height="1"
-                  fill="black"
-                />
-              </svg>
-            </div>
-            <span class="text-[10px] font-mono text-cinema-textMuted uppercase tracking-wider">Flash Borne</span>
-            <span class="text-[10px] font-bold text-accent-gold mt-0.5">Accès Direct</span>
+          <div class="flex flex-col items-center justify-center p-4 sm:p-6 bg-cinema-darker/60 border-t lg:border-t-0 lg:border-l border-cinema-border/40 shrink-0 text-center">
+            <template v-if="qrCodes.has(booking.bookingId)">
+              <div class="p-2.5 bg-white rounded-xl shadow-md mb-2" aria-hidden="true">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  class="w-24 h-24"
+                  :viewBox="`0 0 ${qrCodes.get(booking.bookingId)?.size ?? 0} ${qrCodes.get(booking.bookingId)?.size ?? 0}`"
+                  shape-rendering="crispEdges"
+                  aria-hidden="true"
+                >
+                  <rect
+                    v-for="(cell, idx) in qrCodes.get(booking.bookingId)?.cells ?? []"
+                    :key="idx"
+                    :x="cell.x"
+                    :y="cell.y"
+                    width="1"
+                    height="1"
+                    fill="black"
+                  />
+                </svg>
+              </div>
+              <span class="text-[10px] font-mono text-cinema-textMuted uppercase tracking-wider">Code d'entrée</span>
+              <span class="font-mono text-sm font-bold text-white tracking-wider whitespace-nowrap select-all mt-0.5">{{ formatEntryCode(booking.entryCode!) }}</span>
+              <span v-if="booking.entries" class="text-[11px] font-semibold text-accent-gold mt-1 max-w-[9rem]">{{ entriesLabel(booking.entries) }}</span>
+            </template>
+            <span v-else-if="isActive(booking)" class="text-[11px] text-cinema-textMuted max-w-[8rem]">Code d'entrée bientôt disponible</span>
           </div>
         </div>
       </div>
@@ -308,23 +312,50 @@
             Êtes-vous sûr de vouloir annuler {{ (selectedForCancel.totalQuantity || 1) > 1 ? `vos ${selectedForCancel.totalQuantity} places` : 'votre place' }} pour <strong class="text-white">{{ selectedForCancel.movieTitle }}</strong> ({{ selectedForCancel.seat }}) ? Le créneau sera immédiatement libéré pour les autres spectateurs.
           </p>
 
-          <div class="flex flex-col-reverse sm:flex-row gap-3">
-            <button
-              ref="keepButtonRef"
-              @click="showConfirmModal = false"
-              :aria-label="`Conserver ma réservation pour le film ${selectedForCancel.movieTitle}`"
-              class="flex-1 py-2.5 rounded-xl bg-cinema-darker text-cinema-text font-semibold text-sm hover:bg-cinema-border transition-colors border border-cinema-border cursor-pointer"
-            >
-              Conserver
-            </button>
-            <button
-              @click="executeCancel"
-              :aria-label="`Confirmer définitivement l'annulation de ma place pour ${selectedForCancel.movieTitle}`"
-              class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm shadow-lg shadow-red-600/30 transition-all cursor-pointer"
-            >
-              Confirmer l'annulation
-            </button>
-          </div>
+          <form class="flex flex-col gap-4" @submit.prevent="executeCancel">
+            <div class="flex flex-col gap-1.5 text-left">
+              <label for="cancel-reason" class="text-xs font-semibold text-cinema-text">Motif de l'annulation</label>
+              <select
+                id="cancel-reason"
+                v-model="cancelReason"
+                required
+                class="w-full rounded-md bg-cinema-darker border border-cinema-border px-3 py-2 text-sm text-white"
+              >
+                <option value="" disabled>Choisir un motif</option>
+                <option v-for="option in CANCELLATION_REASONS" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+            </div>
+            <div class="flex flex-col gap-1.5 text-left">
+              <label for="cancel-comment" class="text-xs font-semibold text-cinema-text">Commentaire (facultatif)</label>
+              <textarea
+                id="cancel-comment"
+                v-model.trim="cancelComment"
+                rows="3"
+                maxlength="500"
+                class="w-full rounded-md bg-cinema-darker border border-cinema-border px-3 py-2 text-sm text-white resize-none"
+              ></textarea>
+            </div>
+
+            <div class="flex flex-col-reverse sm:flex-row gap-3">
+              <button
+                ref="keepButtonRef"
+                type="button"
+                @click="showConfirmModal = false"
+                :aria-label="`Conserver ma réservation pour le film ${selectedForCancel.movieTitle}`"
+                class="flex-1 py-2.5 rounded-xl bg-cinema-darker text-cinema-text font-semibold text-sm hover:bg-cinema-border transition-colors border border-cinema-border cursor-pointer"
+              >
+                Conserver
+              </button>
+              <button
+                type="submit"
+                :disabled="!cancelReason"
+                :aria-label="`Confirmer définitivement l'annulation de ma place pour ${selectedForCancel.movieTitle}`"
+                class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm shadow-lg shadow-red-600/30 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Confirmer l'annulation
+              </button>
+            </div>
+          </form>
         </div>
       </div>
       </transition>
@@ -335,7 +366,8 @@
 <script setup lang="ts">
 import QRCode from 'qrcode';
 import { ref, computed, onMounted } from 'vue';
-import { useReservations, type UserBooking } from '../composables/useReservations';
+import { useReservations, type CancellationReason, type UserBooking } from '../composables/useReservations';
+import { formatEntryCode } from '../services/entryCode';
 import { useMovies } from '../composables/useMovies';
 import { useMoviesStore } from '../stores/movies';
 import { useConnectionStore } from '../stores/connection';
@@ -343,14 +375,35 @@ import { useAccessibleDialog } from '../composables/useAccessibleDialog';
 import { currentHostContext, isValidSlug, tenantUrl } from '../services/tenant';
 import TicketPdfButton from '../components/TicketPdfButton.vue';
 
-const { bookings, activeBookingsCount, cancelBooking, deleteFromHistory, fetchAllCinemasBookings, downloadCalendarFile, openGoogleCalendar } = useReservations();
+const {
+  bookings,
+  activeBookingsCount,
+  cancelBooking,
+  cancelWithReason,
+  deleteFromHistory,
+  fetchAllCinemasBookings,
+  refreshFromServer,
+  downloadCalendarFile,
+  openGoogleCalendar,
+} = useReservations();
+
+const CANCELLATION_REASONS: Array<{ value: CancellationReason; label: string }> = [
+  { value: 'CHANGE_OF_PLANS', label: 'Changement de programme' },
+  { value: 'WRONG_SHOWTIME', label: 'Erreur de séance' },
+  { value: 'WRONG_SEATS', label: 'Erreur de places' },
+  { value: 'DUPLICATE', label: 'Réservation en double' },
+  { value: 'OTHER', label: 'Autre motif' },
+];
 const { fetchMovies } = useMovies();
 const moviesStore = useMoviesStore();
 const connectionStore = useConnectionStore();
 
 onMounted(() => {
-  if (currentHostContext().plane === 'public') {
+  const plane = currentHostContext().plane;
+  if (plane === 'public') {
     void fetchAllCinemasBookings();
+  } else if (plane === 'tenant') {
+    void refreshFromServer();
   }
   if (moviesStore.movies.length === 0) {
     void fetchMovies();
@@ -367,6 +420,14 @@ const filter = ref<'ALL' | 'ACTIVE' | 'CANCELLED'>('ALL');
 const cancellingSlotId = ref<string | null>(null);
 const showConfirmModal = ref(false);
 const selectedForCancel = ref<UserBooking | null>(null);
+const cancelReason = ref<CancellationReason | ''>('');
+const cancelComment = ref('');
+
+const isActive = (booking: UserBooking) => booking.status === 'ACTIVE' || booking.status === 'PENDING_SYNC';
+const hasEntered = (booking: UserBooking) => (booking.entries?.used ?? 0) > 0;
+
+const entriesLabel = ({ total, used }: { total: number; used: number }) =>
+  `Valable pour ${total} entrée${total > 1 ? 's' : ''} (${used} utilisée${used > 1 ? 's' : ''})`;
 
 const confirmModalRef = ref<HTMLElement | null>(null);
 const keepButtonRef = ref<HTMLButtonElement | null>(null);
@@ -399,17 +460,29 @@ const displayedBookings = computed(() => {
 
 const confirmCancel = (booking: UserBooking) => {
   selectedForCancel.value = booking;
+  cancelReason.value = '';
+  cancelComment.value = '';
   showConfirmModal.value = true;
 };
 
 const executeCancel = async () => {
-  if (!selectedForCancel.value) return;
+  if (!selectedForCancel.value || !cancelReason.value) return;
   const booking = selectedForCancel.value;
+  const reason = cancelReason.value;
   showConfirmModal.value = false;
   cancellingSlotId.value = booking.slotId;
 
   try {
-    await cancelBooking(booking.slotId, booking.cinemaSlug);
+    if (booking.status === 'ACTIVE') {
+      const problem = await cancelWithReason(booking, reason, cancelComment.value || undefined);
+      if (problem) {
+        toastType.value = problem.type === '/errors/already-cancelled' ? 'success' : 'error';
+        toastMessage.value = problem.detail ? `${problem.title} ${problem.detail}` : problem.title;
+        return;
+      }
+    } else {
+      await cancelBooking(booking.slotId, booking.cinemaSlug);
+    }
     toastType.value = 'success';
     if (connectionStore.isOffline || booking.status === 'CANCELLED_PENDING_SYNC') {
       toastMessage.value = `Annulation enregistrée pour "${booking.movieTitle}". Elle sera synchronisée avec le serveur dès le retour de la connexion.`;
@@ -447,9 +520,8 @@ const formatDateTime = (dateStr: string) => {
   }
 };
 
-// Real QR code of the booking id, same payload as the PDF ticket.
-const qrCode = (bookingId: string) => {
-  const { modules } = QRCode.create(bookingId, { errorCorrectionLevel: 'M' });
+const qrCode = (entryCode: string) => {
+  const { modules } = QRCode.create(entryCode, { errorCorrectionLevel: 'M' });
   const cells: Array<{ x: number; y: number }> = [];
   for (let y = 0; y < modules.size; y += 1) {
     for (let x = 0; x < modules.size; x += 1) {
@@ -458,7 +530,13 @@ const qrCode = (bookingId: string) => {
   }
   return { size: modules.size, cells };
 };
-const qrCodes = computed(() => new Map(displayedBookings.value.map((b) => [b.bookingId, qrCode(b.bookingId)])));
+const qrCodes = computed(() => {
+  const codes = new Map<string, ReturnType<typeof qrCode>>();
+  for (const b of displayedBookings.value) {
+    if (b.status === 'ACTIVE' && b.entryCode) codes.set(b.bookingId, qrCode(b.entryCode));
+  }
+  return codes;
+});
 
 const formatDate = (dateStr: string) => {
   if (!dateStr) return '';

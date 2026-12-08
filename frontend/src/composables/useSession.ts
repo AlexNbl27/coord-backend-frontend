@@ -1,10 +1,12 @@
 import { computed, ref } from 'vue';
 import { apiClient } from '../services/apiClient';
 import { currentHostContext } from '../services/tenant';
+import { getActivePinia } from 'pinia';
 import { clearLocalBookings } from './useReservations';
+import { useCheckinStore } from '../stores/checkin';
 import { loginWithPasskey, passkeyErrorMessage } from '../services/passkeys';
 
-export type UserRole = 'SUPER_ADMIN' | 'CINEMA_ADMIN' | 'SPECTATOR';
+export type UserRole = 'SUPER_ADMIN' | 'CINEMA_ADMIN' | 'CINEMA_AGENT' | 'SPECTATOR';
 
 export interface SpectatorUser {
   id: string;
@@ -144,6 +146,7 @@ export function useSession() {
     } finally {
       currentUser.value = null;
       clearLocalBookings();
+      if (getActivePinia()) useCheckinStore().signOut();
       mfaEnabled.value = false;
       mfaVerifiedAt.value = null;
     }

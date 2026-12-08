@@ -345,6 +345,8 @@ const submitBooking = async () => {
       tickets: result.tickets ?? selectedTickets,
       totalQuantity: result.totalQuantity ?? totalQuantity.value,
       totalAmount: result.totalAmount ?? totalAmount.value,
+      entryCode: result.entryCode,
+      entries: result.entries,
       poster: movie?.poster,
     });
 
