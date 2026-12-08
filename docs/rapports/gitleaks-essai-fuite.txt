@@ -1,0 +1,40 @@
+### 4a dir .env (règles par défaut)
+Finding:     VITE_MEDISLOT_SECRET=REDACTED
+Secret:      REDACTED
+RuleID:      generic-api-key
+Entropy:     4.574054
+File:        .env
+Line:        1
+Fingerprint: .env:generic-api-key:1
+
+9:23AM INF scanned ~59 bytes (59 bytes) in 1.83ms
+9:23AM WRN leaks found: 1
+### 4b dir dist (règles par défaut)
+9:23AM INF scanned ~734375 bytes (734.38 KB) in 207ms
+9:23AM INF no leaks found
+### 5 dir dist avec .gitleaks.toml
+Finding:     REDACTED
+Secret:      REDACTED
+RuleID:      medislot-partner-secret
+Entropy:     4.574054
+File:        dist/assets/index-CcrsJy8w.js
+Line:        31
+Fingerprint: dist/assets/index-CcrsJy8w.js:medislot-partner-secret:31
+
+9:23AM INF scanned ~734375 bytes (734.38 KB) in 203ms
+9:23AM WRN leaks found: 1
+### 6 git rm --cached .env, puis scan de l'historique
+Finding:     REDACTED
+Secret:      REDACTED
+RuleID:      medislot-partner-secret
+Entropy:     4.574054
+File:        .env
+Line:        1
+Fingerprint: c9a12c99578eab3ae5bb3744b01b5b6f3287bdfe:.env:medislot-partner-secret:1
+
+9:23AM INF 3 commits scanned.
+9:23AM INF scanned ~169943083 bytes (169.94 MB) in 1.51s
+9:23AM WRN leaks found: 1
+### 7 apres correction, rebuild, scan de dist
+9:23AM INF scanned ~734304 bytes (734.30 KB) in 205ms
+9:23AM INF no leaks found
