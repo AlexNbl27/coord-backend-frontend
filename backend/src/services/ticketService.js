@@ -1,6 +1,7 @@
 import { trace, SpanStatusCode } from '@opentelemetry/api';
 import { getTenantModels } from '../tenancy/index.js';
 import { createTicketView } from '../utils/ticketFormatters.js';
+import { entryCodeOf } from './entryCodeService.js';
 import { renderTicketPdf } from './ticketPdfRenderer.js';
 
 const tracer = trace.getTracer('cineslot-api');
@@ -42,7 +43,7 @@ export async function buildTicket(ownerId, bookingId, deps = {}) {
         throw createHttpError(409, CANCELLED_MESSAGE);
       }
 
-      const view = createTicketView(booking);
+      const view = createTicketView(booking, { entryCode: entryCodeOf(booking) });
       const pdf = await renderPdf(view);
 
       span.setAttribute('cineslot.status', booking.status);

@@ -34,12 +34,22 @@ export function deriveEntryCode(bookingId, version = 0, key = ENTRY_CODE_KEY) {
   return symbols.join('');
 }
 
+export function formatEntryCode(code) {
+  return String(code ?? '').match(/.{1,4}/g)?.join(' ') ?? '';
+}
+
 export function isValidEntryCode(code) {
   return typeof code === 'string' && ENTRY_CODE_PATTERN.test(code);
 }
 
 export function hashEntryCode(code, key = ENTRY_CODE_KEY) {
   return crypto.createHmac('sha256', key).update(`lookup:${code}`).digest('base64url');
+}
+
+export function entryCodeOf(booking) {
+  return booking?.status === 'CONFIRMED' && booking.entryCodeHash
+    ? deriveEntryCode(String(booking._id), booking.entryCodeVersion || 0)
+    : null;
 }
 
 export function entryCodeHashFor(bookingId, version = 0, key = ENTRY_CODE_KEY) {
